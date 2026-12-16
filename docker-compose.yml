@@ -1,0 +1,59 @@
+# Levanta la aplicación completa: base de datos, backend y frontend.
+#   docker compose up --build        -> http://localhost:8080
+# La primera vez la base ejecuta backend/sql/*.sql (esquema, vistas y usuarios de prueba).
+# Para empezar de cero:  docker compose down -v
+
+services:
+  db:
+    # PostgreSQL 16 con la extensión pgvector (embeddings del RAG)
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: bluegrow
+      POSTGRES_PASSWORD: bluegrow
+      POSTGRES_DB: bluegrow
+      # Hora local: NOW() y los KPIs diarios se calculan en hora de Lima (igual a ZONA_HORARIA)
+      TZ: America/Lima
+      PGTZ: America/Lima
+    ports:
+      - "5432:5432"
+    volumes:
+      - datos_db:/var/lib/postgresql/data
+      # Scripts que PostgreSQL ejecuta en orden alfabético al crear la base por primera vez
+      - ./backend/sql:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bluegrow -d bluegrow"]
+      interval: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    env_file: .env
+    environment:
+      # Dentro de Docker la base se llama "db", no "localhost"
+      DATABASE_URL: postgresql+psycopg://bluegrow:bluegrow@db:5432/bluegrow
+      CARPETA_CONOCIMIENTO_LOCAL: /base_conocimiento
+      EMBEDDINGS_CACHE: /modelos
+    ports:
+      - "8000:8000"
+    volumes:
+      # Archivos sintéticos (solo se usan con FUENTE_CONOCIMIENTO=local)
+      - ./base_conocimiento_demo:/base_conocimiento:ro
+      # El modelo de embeddings se descarga una vez y se conserva aquí
+      - modelos:/modelos
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: http://localhost:8000
+    ports:
+      - "8080:8080"
+    depends_on:
+      - backend
+
+volumes:
+  datos_db:
+  modelos:

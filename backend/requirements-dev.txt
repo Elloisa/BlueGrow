@@ -1,0 +1,5 @@
+# Dependencias solo para desarrollo y pruebas
+pytest>=8.0
+httpx>=0.27
+# Genera el PDF de la base de conocimiento sintética (scripts/generar_base_conocimiento_demo.py)
+fpdf2>=2.7

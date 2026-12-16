@@ -1,0 +1,348 @@
+/* Estilos básicos del piloto. Sustituir por la guía visual de BlueGrow cuando esté disponible. */
+body {
+  font-family: system-ui, sans-serif;
+  margin: 0;
+  color: #1f2937;
+  background: #f9fafb;
+}
+button {
+  cursor: pointer;
+  padding: 0.45rem 0.9rem;
+  border-radius: 6px;
+  border: 1px solid #1e3a8a;
+  background: #1e3a8a;
+  color: #fff;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+button.secundario {
+  background: #fff;
+  color: #1e3a8a;
+}
+input,
+select,
+textarea {
+  padding: 0.45rem;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  font: inherit;
+}
+.centro {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  gap: 1rem;
+  padding: 0 1rem;
+}
+.tarjeta {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  padding: 1.5rem;
+  width: min(440px, 100%);
+  box-sizing: border-box;
+}
+.pestanas {
+  display: flex;
+  gap: 0.5rem;
+}
+.pestanas button[aria-selected="false"] {
+  background: #fff;
+  color: #1e3a8a;
+}
+.app header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: center;
+  padding: 0.75rem 1.5rem;
+  background: #1e3a8a;
+  color: #fff;
+}
+.app header nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  flex: 1;
+}
+.app header button {
+  border-color: #fff;
+}
+.app header button[aria-current="page"] {
+  background: #fff;
+  color: #1e3a8a;
+}
+.usuario {
+  font-size: 0.9rem;
+}
+.app main {
+  padding: 1.5rem;
+  max-width: 860px;
+}
+form,
+.tc {
+  display: grid;
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+label {
+  display: grid;
+  gap: 0.25rem;
+}
+label.casilla {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+.indicadores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+.indicadores div {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 1rem;
+  display: grid;
+}
+.aviso {
+  font-size: 0.85rem;
+  color: #6b7280;
+}
+.nota {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  padding: 0.75rem;
+}
+.chat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 0.5rem 0;
+}
+.burbuja {
+  max-width: 80%;
+  padding: 0.6rem 0.9rem;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+}
+.burbuja.colaborador {
+  align-self: flex-end;
+  background: #dbeafe;
+  border-color: #bfdbfe;
+}
+.burbuja p {
+  margin: 0.25rem 0;
+  white-space: pre-wrap;
+}
+.burbuja time,
+.etiqueta {
+  font-size: 0.75rem;
+  color: #6b7280;
+}
+.etiqueta {
+  font-weight: 600;
+  color: #1e3a8a;
+}
+form.enviar {
+  display: flex;
+  gap: 0.5rem;
+}
+form.enviar input {
+  flex: 1;
+}
+pre {
+  white-space: pre-wrap;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 1rem;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+th,
+td {
+  border-bottom: 1px solid #e5e7eb;
+  padding: 0.5rem;
+  text-align: left;
+}
+
+/* ---------- Valoración de respuestas ---------- */
+.valoracion {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+  font-size: 0.8rem;
+  color: #6b7280;
+  margin-top: 0.3rem;
+}
+button.mini {
+  padding: 0.15rem 0.6rem;
+  font-size: 0.8rem;
+  background: #fff;
+  color: #1e3a8a;
+}
+button.mini.elegido {
+  background: #1e3a8a;
+  color: #fff;
+}
+.fuentes a {
+  color: #1e3a8a;
+}
+
+/* ---------- Pantallas de administración ---------- */
+.app main.ancho {
+  max-width: 1200px;
+}
+.filtros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: end;
+  margin-bottom: 1rem;
+}
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+.kpi {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 0.85rem 1rem;
+  display: grid;
+  gap: 0.2rem;
+  align-content: start;
+}
+.kpi-etiqueta {
+  font-size: 0.8rem;
+  color: #4b5563;
+}
+.kpi-valor {
+  font-size: 1.6rem;
+  font-variant-numeric: tabular-nums;
+  color: #111827;
+}
+.kpi-detalle {
+  font-size: 0.75rem;
+  color: #6b7280;
+}
+td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+table {
+  background: #fff;
+  margin-bottom: 1rem;
+  font-size: 0.9rem;
+}
+details {
+  margin-bottom: 1rem;
+}
+summary {
+  cursor: pointer;
+  color: #1e3a8a;
+  margin-bottom: 0.5rem;
+}
+.estado-error {
+  color: #b91c1c;
+}
+code {
+  word-break: break-all;
+}
+
+/* ---------- Gráfico de columnas (una serie) ---------- */
+.grafico {
+  margin: 0 0 1rem;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 1rem;
+}
+.grafico figcaption {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+.columnas {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px; /* separación de 2px entre columnas */
+  height: 160px;
+  padding-left: 1.5rem;
+  border-bottom: 1px solid #d1d5db; /* línea base */
+}
+.eje-max {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-size: 0.7rem;
+  color: #6b7280;
+}
+.columna-zona {
+  position: relative;
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  outline-offset: 2px;
+}
+.columna-zona:hover,
+.columna-zona:focus {
+  background: #f3f4f6; /* zona de hover más grande que la marca */
+}
+.columna {
+  width: 100%;
+  max-width: 24px;
+  margin: 0 auto;
+  background: #257de0;
+  border-radius: 4px 4px 0 0;
+  min-height: 0;
+}
+.tooltip {
+  position: absolute;
+  top: 0; /* dentro del área del gráfico para no tapar el título ni los controles */
+  left: 50%;
+  z-index: 2;
+  display: grid;
+  gap: 0.1rem;
+  min-width: 140px;
+  padding: 0.45rem 0.6rem;
+  background: #111827;
+  color: #fff;
+  font-size: 0.75rem;
+  border-radius: 6px;
+  pointer-events: none;
+}
+.tooltip.izquierda {
+  left: auto;
+  right: 50%;
+}
+.eje-x {
+  display: flex;
+  justify-content: space-between;
+  padding-left: 1.5rem;
+  font-size: 0.7rem;
+  color: #6b7280;
+  margin-top: 0.25rem;
+}
+@media (max-width: 640px) {
+  table {
+    display: block;
+    overflow-x: auto;
+  }
+}

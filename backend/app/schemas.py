@@ -1,0 +1,102 @@
+"""Esquemas Pydantic: validan lo que entra y sale de la API."""
+
+from datetime import datetime
+
+from pydantic import BaseModel, Field
+
+
+class CrearCuentaIn(BaseModel):
+    """Alta de cuenta: la matrícula y el correo deben coincidir con la lista de RR. HH."""
+
+    matricula: str = Field(min_length=3, max_length=20)
+    email: str = Field(min_length=5, max_length=255, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    password: str = Field(min_length=8, max_length=128)
+
+
+class LoginIn(BaseModel):
+    email: str = Field(min_length=5, max_length=255)
+    password: str = Field(min_length=1, max_length=128)
+
+
+class TokenOut(BaseModel):
+    token: str
+
+
+class PerfilOut(BaseModel):
+    matricula: str
+    email: str
+    nombre: str
+    nivel: str
+    rol: str
+    tc_vigentes: bool
+    version_tc: str
+
+
+class AceptarTCIn(BaseModel):
+    aceptado: bool
+
+
+class PlanIn(BaseModel):
+    ruta: str | None = Field(default=None, pattern="^(lateral|ascendente)$")
+    respuestas_diagnostico: list[str] = Field(default_factory=list, max_length=20)
+
+
+class PlanOut(BaseModel):
+    id: int
+    ruta: str
+    contenido: dict
+    interaccion_id: int | None
+    creado_en: datetime
+
+
+class FeedbackIn(BaseModel):
+    texto: str | None = Field(default=None, max_length=4000)
+    puntajes: dict[str, int] = Field(min_length=1)
+
+
+class FeedbackOut(BaseModel):
+    porcentaje_estimado: float
+    rango_estimado: str
+    sugerencia: str | None
+    interaccion_id: int | None
+    aviso: str = "Estimado no oficial; la calificación oficial la define la evaluación de desempeño."
+
+
+class CalificacionOut(BaseModel):
+    fecha: datetime
+    porcentaje: float
+    rango: str
+
+
+class AvanceOut(BaseModel):
+    rango_actual: str | None
+    porcentaje_actual: float | None
+    meta_rango: str = "A"
+    historico: list[CalificacionOut]
+
+
+class MensajeIn(BaseModel):
+    texto: str = Field(min_length=1, max_length=2000)
+
+
+class MensajeOut(BaseModel):
+    id: int
+    rol: str
+    tipo: str
+    contenido: str
+    interaccion_id: int | None
+    creado_en: datetime
+
+
+class ConversacionOut(BaseModel):
+    mensajes: list[MensajeOut]
+    tiene_plan: bool
+    aviso: str | None = None
+
+
+class ValoracionIn(BaseModel):
+    """Valoración de una respuesta del agente: útil o no útil, con comentario opcional."""
+
+    interaccion_id: int
+    util: bool
+    comentario: str | None = Field(default=None, max_length=1000)

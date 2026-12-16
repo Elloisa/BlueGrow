@@ -36,7 +36,7 @@ def crear_cuenta(
     if dominio and not email.endswith(f"@{dominio}"):
         raise HTTPException(status_code=403, detail="Usa tu correo corporativo")
 
-    autorizado = db.get(ColaboradorAutorizado, datos.matricula.strip())
+    autorizado = db.get(ColaboradorAutorizado, datos.matricula.strip().upper())
     if autorizado is None or autorizado.email.lower() != email:
         raise HTTPException(status_code=403, detail="Matrícula y correo no autorizados")
 

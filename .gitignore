@@ -20,3 +20,7 @@ frontend/dist/
 
 # Modelos de embeddings descargados
 .modelos/
+
+# Base de conocimiento: documentos internos de Bluetab, no se versionan
+base_conocimiento_demo/*
+!base_conocimiento_demo/.gitkeep

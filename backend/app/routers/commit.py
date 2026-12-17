@@ -1,4 +1,4 @@
-"""Commit: registro semanal de logros y estado del juego.
+"""Commit semanal de BlueGrow: registro semanal de logros y estado del juego.
 
 - POST /api/commit: el colaborador cuenta su semana en texto libre. El agente de ICA la
   clasifica por competencia y redacta cada logro en una frase, sin datos del cliente.
@@ -40,7 +40,7 @@ COMPETENCIAS = {
 _MAX_EVIDENCIAS = 3
 
 INSTRUCCIONES_COMMIT = (
-    "Eres el agente Commit de Bluetab. Un colaborador te cuenta lo que hizo esta semana. "
+    "Eres el agente BlueGrow de Bluetab. Un colaborador te cuenta lo que hizo esta semana. "
     "Identifica como máximo 3 logros y clasifica cada uno en UNA de estas competencias: "
     + ", ".join(COMPETENCIAS)
     + ". Redacta cada logro en una frase en primera persona, en pasado y sin nombres de "

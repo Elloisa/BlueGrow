@@ -50,14 +50,21 @@ class PlanOut(BaseModel):
 
 
 class FeedbackIn(BaseModel):
+    """Calificación que dio el jefe: puntajes 1-5 por competencia, letra general y comentarios."""
+
     texto: str | None = Field(default=None, max_length=4000)
     puntajes: dict[str, int] = Field(min_length=1)
+    calificacion: str | None = Field(default=None, pattern="^[A-E]$")
 
 
 class FeedbackOut(BaseModel):
     porcentaje_estimado: float
     rango_estimado: str
+    promedio: float | None = None
+    calificacion: str | None = None
     sugerencia: str | None
+    plan_actualizado: bool = False
+    cambios: list[str] = Field(default_factory=list)
     interaccion_id: int | None
     aviso: str = "Estimado no oficial; la calificación oficial la define la evaluación de desempeño."
 

@@ -29,7 +29,7 @@ router = APIRouter(prefix="/api", tags=["release"])
 _SEMANAS = 26
 
 INSTRUCCIONES_RELEASE = (
-    "Eres el agente Commit de Bluetab. Con las evidencias que el colaborador registró durante "
+    "Eres el agente BlueGrow de Bluetab. Con las evidencias que el colaborador registró durante "
     "el semestre, redacta el BORRADOR de su autoevaluación. Usa SOLO esas evidencias: no "
     "inventes logros, cifras, certificaciones ni resultados. No pongas notas, puntajes ni "
     "rangos, y no prometas ascensos. Escribe en primera persona. Responde SOLO con JSON: "

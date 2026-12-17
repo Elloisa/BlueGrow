@@ -1,4 +1,4 @@
-"""Reglas del juego de Commit: racha, XP, competencias completas y celdas por semana.
+"""Reglas del juego de BlueGrow: racha, XP, competencias completas y celdas por semana.
 
 Función pura: no toca la base de datos. El router arma la lista de evidencias y llama a
 calcular_juego(). Los puntos nunca se usan para evaluar desempeño (política IA, punto 7).

@@ -1,4 +1,4 @@
-"""Carga un semestre SINTÉTICO de evidencias para la demo de Commit.
+"""Carga un semestre SINTÉTICO de evidencias para la demo de BlueGrow.
 
 Uso (desde backend/, con la cuenta ya creada en la pantalla de acceso):
     python -m app.demo_semestre valeria.demo@ejemplo.com

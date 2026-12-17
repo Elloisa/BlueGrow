@@ -1,27 +1,113 @@
-"""Administración: reporte de seguimiento del agente y base de conocimiento.
+"""Administración: reporte del agente, reporte de colaboradores y base de conocimiento.
 
 Solo para usuarios con rol "admin" (colaboradores_autorizados.rol).
 """
 
 import csv
 import io
+from collections import Counter
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..db import get_db
 from ..deps import Contexto, contexto_admin
 from ..ingesta.sincronizador import sincronizar
-from ..models import DocumentoConocimiento, SincronizacionConocimiento
+from ..models import (
+    ColaboradorAutorizado, CompromisoDiario, DocumentoConocimiento, EvaluacionAgente, Evidencia, Feedback,
+    FormularioPlan, Plan, SincronizacionConocimiento, Usuario,
+)
 from ..services import reportes
+from ..services.carrera import avance_plan, palabras_clave, promedio
+from ..services.juego import EVIDENCIAS_POR_COMPETENCIA
 from ..services.telemetria import registrar_evento
+from .commit import COMPETENCIAS as COMPETENCIAS_COMMIT
+from .plan import posicion_futura
 
 router = APIRouter(prefix="/api/admin", tags=["administración"])
+
+
+def _fila_colaborador(db: Session, autorizado: ColaboradorAutorizado, usuario: Usuario | None) -> dict:
+    """Resumen de un colaborador para el reporte del administrador."""
+    fila = {
+        "matricula": autorizado.matricula, "nombre": autorizado.nombre, "tiene_cuenta": usuario is not None,
+        "posicion_actual": autorizado.nivel, "posicion_futura": None, "ruta": None,
+        "avance_plan": None, "ultima_calificacion": None, "evaluacion_agente": None,
+        "logros": {"evidencias": 0, "competencias_completas": 0, "metas_logradas": 0, "iniciativas": 0,
+                   "resumen": "Sin cuenta creada.", "palabras_clave": []},
+    }
+    if usuario is None:
+        return fila
+
+    plan = db.scalar(select(Plan).where(Plan.usuario_id == usuario.id, Plan.activo.is_(True)))
+    formulario = db.get(FormularioPlan, usuario.id)
+    logradas = set(db.scalars(select(CompromisoDiario.descripcion).where(
+        CompromisoDiario.usuario_id == usuario.id, CompromisoDiario.estado == "logrado")).all())
+    contenido = plan.contenido if plan else {}
+    fila["posicion_actual"] = contenido.get("posicion_actual") or autorizado.nivel
+    fila["posicion_futura"] = posicion_futura(contenido, formulario.pdi if formulario else None)
+    fila["ruta"] = plan.ruta if plan else None
+    if plan:
+        fila["avance_plan"] = avance_plan([a for a in contenido.get("acciones", []) if isinstance(a, str)], logradas)
+
+    jefe = db.scalar(select(Feedback).where(Feedback.usuario_id == usuario.id)
+                     .order_by(Feedback.fecha.desc(), Feedback.id.desc()))
+    if jefe:
+        fila["ultima_calificacion"] = {"fecha": jefe.fecha, "calificacion": jefe.calificacion, "promedio": promedio(jefe.puntajes)}
+    evaluacion = db.scalar(select(EvaluacionAgente).where(EvaluacionAgente.usuario_id == usuario.id)
+                           .order_by(EvaluacionAgente.creado_en.desc(), EvaluacionAgente.id.desc()))
+    if evaluacion:
+        fila["evaluacion_agente"] = {"fecha": evaluacion.creado_en, "veredicto": evaluacion.veredicto,
+                                     "promedio": promedio(evaluacion.puntajes)}
+
+    evidencias = db.execute(select(Evidencia.competencia, Evidencia.resumen).where(Evidencia.usuario_id == usuario.id)).all()
+    por_competencia = Counter(COMPETENCIAS_COMMIT.get(e.competencia, e.competencia) for e in evidencias)
+    iniciativas = [i.get("texto", "") for i in contenido.get("iniciativas", []) if isinstance(i, dict)]
+    metas = db.scalar(select(func.count(CompromisoDiario.id)).where(
+        CompromisoDiario.usuario_id == usuario.id, CompromisoDiario.estado == "logrado")) or 0
+    partes = [f"{n} en {c}" for c, n in por_competencia.most_common(3)]
+    resumen = (f"{len(evidencias)} logro(s): " + ", ".join(partes)) if evidencias else "Sin logros registrados"
+    if metas:
+        resumen += f" · {metas} meta(s) diaria(s) cumplida(s)"
+    if iniciativas:
+        resumen += f" · {len(iniciativas)} iniciativa(s) propia(s)"
+    fila["logros"] = {
+        "evidencias": len(evidencias),
+        "competencias_completas": sum(1 for n in por_competencia.values() if n >= EVIDENCIAS_POR_COMPETENCIA),
+        "metas_logradas": metas,
+        "iniciativas": len(iniciativas),
+        "resumen": resumen + ".",
+        "palabras_clave": palabras_clave([e.resumen for e in evidencias] + iniciativas),
+    }
+    return fila
+
+
+@router.get("/colaboradores")
+def colaboradores(ctx: Contexto = Depends(contexto_admin), db: Session = Depends(get_db)) -> dict:
+    """Colaboradores de la plataforma con su avance, posiciones, calificación y logros."""
+    filas = db.execute(
+        select(ColaboradorAutorizado, Usuario)
+        .outerjoin(Usuario, Usuario.matricula == ColaboradorAutorizado.matricula)
+        .where(ColaboradorAutorizado.rol == "colaborador")
+        .order_by(ColaboradorAutorizado.nombre)
+    ).all()
+    registrar_evento(db, "ver_colaboradores", usuario_id=ctx.usuario.id, sesion_id=ctx.sesion_id)
+    colaboradores = [_fila_colaborador(db, autorizado, usuario) for autorizado, usuario in filas]
+    con_plan = [c for c in colaboradores if c["avance_plan"]]
+    return {
+        "colaboradores": colaboradores,
+        "totales": {
+            "colaboradores": len(colaboradores),
+            "con_cuenta": sum(1 for c in colaboradores if c["tiene_cuenta"]),
+            "con_plan": len(con_plan),
+            "avance_medio_pct": round(sum(c["avance_plan"]["porcentaje"] for c in con_plan) / len(con_plan)) if con_plan else None,
+        },
+    }
 
 
 def _periodo(desde: date | None, hasta: date | None) -> tuple[date, date]:

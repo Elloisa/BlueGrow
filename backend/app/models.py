@@ -85,6 +85,7 @@ class Feedback(Base):
     fecha: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     texto: Mapped[str | None] = mapped_column(String(4000))
     puntajes: Mapped[dict] = mapped_column(JSON)
+    calificacion: Mapped[str | None] = mapped_column(String(1))  # la que dio el jefe (A-E)
 
 
 class CalificacionEstimada(Base):
@@ -113,7 +114,7 @@ class MensajeSeguimiento(Base):
 
 
 class Evidencia(Base):
-    """Logro semanal clasificado por competencia (Commit). Ver sql/004_commit.sql."""
+    """Logro semanal clasificado por competencia (commit semanal). Ver sql/004_commit.sql."""
 
     __tablename__ = "evidencias"
 
@@ -134,6 +135,47 @@ class Pausa(Base):
 
     usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), primary_key=True)
     semana: Mapped[date] = mapped_column(Date, primary_key=True)
+
+
+class FormularioPlan(Base):
+    """PDI y respuestas del FODA que llena el colaborador. Ver sql/006."""
+
+    __tablename__ = "formularios_plan"
+
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), primary_key=True)
+    pdi: Mapped[dict] = mapped_column(JSON, default=dict)
+    foda: Mapped[dict] = mapped_column(JSON, default=dict)
+    actualizado_en: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class CompromisoDiario(Base):
+    """Meta del día tomada del cronograma del plan y lo que respondió el colaborador."""
+
+    __tablename__ = "compromisos_diarios"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
+    plan_id: Mapped[int | None] = mapped_column(ForeignKey("planes.id"))
+    fecha_dia: Mapped[date] = mapped_column(Date)
+    descripcion: Mapped[str] = mapped_column(String(500))
+    estado: Mapped[str] = mapped_column(String(15), default="pendiente")
+    comentario: Mapped[str | None] = mapped_column(String(1000))
+    actualizado_en: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class EvaluacionAgente(Base):
+    """Evaluación referencial de los logros hecha por el agente y su comparación con el jefe."""
+
+    __tablename__ = "evaluaciones_agente"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
+    puntajes: Mapped[dict] = mapped_column(JSON)
+    comparacion: Mapped[dict] = mapped_column(JSON)
+    veredicto: Mapped[str] = mapped_column(String(20))
+    resumen: Mapped[str | None] = mapped_column(Text)
+    interaccion_id: Mapped[int | None] = mapped_column(ForeignKey("interacciones_agente.id"))
+    creado_en: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
 # ---------------------------------------------------------------- Base de conocimiento

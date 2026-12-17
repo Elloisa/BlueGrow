@@ -2,6 +2,7 @@
 // KPIs del agente, KPIs de uso de la herramienta y costo por sesión de cada usuario.
 import { useCallback, useEffect, useState } from "react";
 import { descargar, llamar } from "../api.js";
+import { Alerta, Bloque, Cargando, Encabezado, Mascota } from "../components/ui.jsx";
 
 const fmtNum = (v, dec = 0) =>
   v === null || v === undefined ? "—" : Number(v).toLocaleString("es-PE", { maximumFractionDigits: dec, minimumFractionDigits: dec });
@@ -13,6 +14,9 @@ const NOMBRES_AGENTE = {
   agente_plan: "Planes de carrera",
   agente_feedback: "Sugerencias de feedback",
   agente_seguimiento: "Bot de seguimiento",
+  agente_evaluacion: "Evaluación de logros",
+  agente_commit: "Commit semanal",
+  agente_release: "Release",
 };
 
 function hoyMenos(dias) {
@@ -75,7 +79,7 @@ function UsuariosPorDia({ desde, hasta, filas }) {
               tabIndex={0}
               aria-label={`${etiquetaDia(d.dia)}: ${d.usuarios} usuarios, ${d.sesiones} sesiones`}
             >
-              <div className="columna" style={{ height: `${(d.usuarios / maximo) * 100}%` }} />
+              <div className="columna-barra" style={{ height: `${(d.usuarios / maximo) * 100}%` }} />
               {activo === i && (
                 <div className={`tooltip ${i > dias.length / 2 ? "izquierda" : ""}`}>
                   <strong>{etiquetaDia(d.dia)}</strong>
@@ -131,8 +135,13 @@ export default function Reporte({ token }) {
   const { agente: a, uso: u, costos: c, base_conocimiento: bc } = datos || {};
 
   return (
-    <section>
-      <h2>Reporte de seguimiento del agente</h2>
+    <section className="columna">
+      <Encabezado
+        cmd="$ git log --stat --since=30.days"
+        eyebrow="Administración"
+        titulo="Reporte del agente"
+        lead="Calidad, uso y costo del agente BlueGrow en el periodo elegido."
+      />
 
       <div className="filtros">
         <label>
@@ -148,19 +157,19 @@ export default function Reporte({ token }) {
           Descargar costos por sesión (CSV)
         </button>
       </div>
-      {error && <p role="alert">{error}</p>}
-      {!datos && !error && <p>Cargando reporte…</p>}
+      <Alerta mensaje={error} />
+      {!datos && !error && <Cargando texto="Cargando reporte…" />}
 
       {datos && (
         <>
           {a.respuestas_modo_demo_pct > 0 && (
-            <p className="nota">
+            <Mascota tono="alerta">
               El {fmtPct(a.respuestas_modo_demo_pct)} de las respuestas del periodo son del modo demo: los
               tokens son estimados y los costos se calculan con la tarifa provisional.
-            </p>
+            </Mascota>
           )}
 
-          <h3>KPIs del agente</h3>
+          <Bloque titulo="KPIs del agente">
           <div className="kpis">
             <Kpi etiqueta="Interacciones" valor={fmtNum(a.interacciones)} detalle={`${fmtNum(a.tokens_totales)} tokens`} />
             <Kpi etiqueta="Tasa de éxito" valor={fmtPct(a.tasa_exito_pct)} detalle={`${fmtPct(a.tasa_error_pct)} errores · ${a.respuestas_invalidas} inválidas`} />
@@ -169,7 +178,7 @@ export default function Reporte({ token }) {
             <Kpi etiqueta="Planes con contexto RAG" valor={fmtPct(a.planes_con_contexto_rag_pct)} detalle="usaron la base de conocimiento" />
           </div>
 
-          <table>
+          <div className="tabla"><table>
             <thead>
               <tr>
                 <th>Agente</th><th>Interacciones</th><th>Éxito</th><th>Latencia media</th>
@@ -191,12 +200,12 @@ export default function Reporte({ token }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
 
           {a.errores_recientes.length > 0 && (
             <details>
               <summary>Errores recientes ({a.errores_recientes.length})</summary>
-              <table>
+              <div className="tabla"><table>
                 <thead><tr><th>Fecha</th><th>Agente</th><th>Estado</th><th>Detalle</th></tr></thead>
                 <tbody>
                   {a.errores_recientes.map((e) => (
@@ -208,11 +217,13 @@ export default function Reporte({ token }) {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             </details>
           )}
 
-          <h3>Uso de la herramienta</h3>
+          </Bloque>
+
+          <Bloque titulo="Uso de la herramienta">
           <div className="kpis">
             <Kpi etiqueta="Adopción" valor={fmtPct(u.adopcion_pct)} detalle={`${u.usuarios_registrados} de ${u.colaboradores_autorizados} colaboradores`} />
             <Kpi etiqueta="Usuarios activos" valor={fmtNum(u.usuarios_activos)} detalle={`${u.usuarios_con_plan_activo} con plan activo`} />
@@ -226,17 +237,19 @@ export default function Reporte({ token }) {
 
           <details>
             <summary>Eventos de uso ({u.eventos.length} tipos)</summary>
-            <table>
+            <div className="tabla"><table>
               <thead><tr><th>Evento</th><th>Total</th><th>Usuarios</th></tr></thead>
               <tbody>
                 {u.eventos.map((e) => (
                   <tr key={e.evento}><td>{e.evento}</td><td className="num">{e.total}</td><td className="num">{e.usuarios}</td></tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           </details>
 
-          <h3>Costos</h3>
+          </Bloque>
+
+          <Bloque titulo="Costos">
           <div className="kpis">
             <Kpi etiqueta="Costo total" valor={fmtUsd(c.costo_total_usd)} detalle={`tarifa: US$ ${c.tarifa_usd_1m_tokens.entrada} / ${c.tarifa_usd_1m_tokens.salida} por 1M tokens (entrada / salida)`} />
             <Kpi etiqueta="Costo medio por sesión" valor={fmtUsd(c.costo_medio_por_sesion_usd)} />
@@ -245,7 +258,7 @@ export default function Reporte({ token }) {
           </div>
 
           <h4>Costo por usuario</h4>
-          <table>
+          <div className="tabla"><table>
             <thead>
               <tr><th>Matrícula</th><th>Nombre</th><th>Nivel</th><th>Sesiones</th><th>Interacciones</th><th>Tokens</th><th>Costo total</th><th>Costo por sesión</th></tr>
             </thead>
@@ -261,10 +274,10 @@ export default function Reporte({ token }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
 
           <h4>Costo por sesión (últimas {c.sesiones.length})</h4>
-          <table>
+          <div className="tabla"><table>
             <thead>
               <tr><th>Inicio</th><th>Usuario</th><th>Duración</th><th>Interacciones</th><th>Tokens</th><th>Costo</th></tr>
             </thead>
@@ -280,14 +293,17 @@ export default function Reporte({ token }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
 
-          <h3>Base de conocimiento</h3>
+          </Bloque>
+
+          <Bloque titulo="Base de conocimiento">
           <div className="kpis">
             <Kpi etiqueta="Documentos activos" valor={fmtNum(bc.documentos_activos)} detalle={`${bc.documentos_con_error} con error`} />
             <Kpi etiqueta="Fragmentos indexados" valor={fmtNum(bc.fragmentos)} />
             <Kpi etiqueta="Última sincronización" valor={bc.ultima_sincronizacion ? new Date(bc.ultima_sincronizacion).toLocaleString("es-PE") : "Nunca"} />
           </div>
+          </Bloque>
         </>
       )}
     </section>

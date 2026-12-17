@@ -1,4 +1,4 @@
--- Commit: registro semanal de logros (evidencias) y semanas en pausa.
+-- BlueGrow · commit semanal: registro semanal de logros (evidencias) y semanas en pausa.
 -- Se aplica después de 001-003. Con Docker Compose corre solo al crear el volumen de la base.
 
 CREATE TABLE IF NOT EXISTS evidencias (

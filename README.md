@@ -1,15 +1,14 @@
-# Commit · Agente de crecimiento Bluetaber (equipo BlueGrow)
+# BlueGrow · Agente de crecimiento Bluetaber
 
-> **Hackathon LATAM GenAI 2026.** *Tu carrera merece control de versiones.* Cada semana el colaborador le cuenta al agente qué logró («commit»); el agente, sobre **ICA**, lo ordena por competencia, le dice qué le falta para su siguiente nivel según el plan de carrera y, al cierre del semestre, arma el borrador de su autoevaluación («release»). Ver [Commit: registro semanal, juego y release](#0-commit-registro-semanal-juego-y-release).
-
+> **Hackathon LATAM GenAI 2026.** *Tu carrera merece control de versiones.* BlueGrow acompaña a cada colaborador desde su PDI hasta su evaluación: arma el plan de carrera con la base de conocimiento oficial, le recuerda cada día qué lograr, registra sus avances e iniciativas, replantea el plan con el feedback del jefe y, a pedido, evalúa sus logros frente a su última calificación. El motor es **ICA**. Ver [BlueGrow: pantallas y gamificación](#0-bluegrow-pantallas-y-gamificación).
 
 Aplicación web piloto que usa agentes de IA para acompañar a cada **Bluetaber** en su desarrollo profesional. El agente propone planes de carrera basados en la **base de conocimiento oficial** (archivos PowerPoint, PDF, Excel y Word en SharePoint), hace seguimiento diario dentro de la web y deja trazabilidad completa para auditoría, KPIs y costos.
 
-> **Estado:** piloto en desarrollo (300 colaboradores). La base de conocimiento incluida es **sintética** (contenido ficticio). Las piezas provisionales están marcadas con `TODO` y listadas en [Pendientes](#17-pendientes-antes-de-producción).
+> **Estado:** piloto en desarrollo (300 colaboradores). Los usuarios de prueba son **sintéticos**. Las piezas provisionales están marcadas con `TODO` y listadas en [Pendientes](#17-pendientes-antes-de-producción).
 
 ## Contenido
 
-0. [Commit: registro semanal, juego y release](#0-commit-registro-semanal-juego-y-release)
+0. [BlueGrow: pantallas y gamificación](#0-bluegrow-pantallas-y-gamificación)
 1. [Qué hace la aplicación](#1-qué-hace-la-aplicación)
 2. [Recorrido del colaborador](#2-recorrido-del-colaborador)
 3. [Arquitectura](#3-arquitectura)
@@ -31,29 +30,48 @@ Aplicación web piloto que usa agentes de IA para acompañar a cada **Bluetaber*
 
 ---
 
-## 0. Commit: registro semanal, juego y release
+## 0. BlueGrow: pantallas y gamificación
 
-| Pantalla | Qué hace | API |
+### Colaborador
+
+| Pestaña | Qué hace | API |
 |---|---|---|
-| **Mi repo** | El semestre de un vistazo: 26 semanas, racha, XP y competencias (3 evidencias completan una). | `GET /api/juego` |
-| **Commit semanal** | El colaborador escribe su semana; `agente_commit` (ICA) la clasifica en hasta 3 logros por competencia, sin datos del cliente. | `POST /api/commit`, `GET /api/commit` |
-| **Plan de carrera** | Plan con RAG sobre la base de conocimiento oficial (ya existente). | `POST /api/plan/generar` |
-| **Release** | `agente_release` (ICA) redacta el borrador de autoevaluación solo con las evidencias registradas, una frase para la tarjeta y un brief para el one to one. | `POST /api/release` |
-| **Reporte del agente** (admin) | Auditoría: cada llamada a ICA con operación, proveedor, tokens, costo y valoración. | `GET /api/admin/reporte` |
+| **Mi repo** | Une el repo del semestre y el avance: 26 semanas, racha, XP, competencias (3 evidencias completan una), avance del plan y posición actual → futura. | `GET /api/juego`, `GET /api/plan/avance` |
+| **Plan de carrera** | 1) Formulario del **PDI** (basado en la plantilla *Mi PDI 2025.xlsx*). 2) Formulario **FODA** con preguntas base. 3) `agente_plan` genera, con RAG, el FODA, las **competencias requeridas para la posición futura** (nivel actual → requerido), las **acciones**, el **cronograma** (Gantt) y las **fuentes de información** citadas. | `GET/POST /api/plan/formulario`, `POST /api/plan/generar`, `GET /api/plan/actual` |
+| **Commit y seguimiento** | El bot asigna las **metas del día** a partir del cronograma, envía **recordatorios** (inicio, cierre y último aviso del día) y pide marcar cada meta como *logrado*, *no logrado* o *necesito más tiempo*; lo pendiente pasa al día siguiente. En la misma pestaña: chat con el bot, commit semanal e **iniciativas propias**, que se agregan al plan como acciones nuevas. | `GET /api/seguimiento/hoy`, `POST /api/seguimiento/metas/{id}`, `GET /api/seguimiento`, `POST /api/seguimiento/mensaje`, `POST /api/commit`, `POST /api/plan/iniciativa` |
+| **Mis logros** | Resumen semanal, **hitos** (inicio, competencias, certificaciones, metas 10/25/50/100, iniciativas, feedback, plan) y **línea de tiempo**. El botón *Generar evaluación* pide a `agente_evaluacion` puntajes por competencia y los compara con la última calificación del jefe: columna comparativa y veredicto **avanzaste / no avanzaste**. | `GET /api/logros`, `POST /api/logros/evaluar` |
+| **Feedback** | Registra la calificación del jefe (letra A–E y puntaje 1–5 por competencia del Diccionario 2026) y sus comentarios. Los comentarios alimentan a `agente_feedback`, que **replantea acciones y cronograma**; el seguimiento toma las actividades nuevas desde ese mismo día. | `POST /api/feedback`, `GET /api/feedback` |
 
-**Reglas del juego** ([`services/juego.py`](backend/app/services/juego.py)): +20 XP por semana con commit, +20 XP por competencia completa, las vacaciones (tabla `pausas`) no rompen la racha y la meta de equipo solo muestra conteos agregados. No hay ranking individual.
+### Administrador
 
-**Política de Uso de IA de Bluetab:** los puntos y la racha no se usan para evaluar desempeño; el release no asigna notas ni rangos y no se envía a nadie: el colaborador lo revisa y decide (punto 7 y aprobación humana). Todos los datos de la demo son ficticios.
+| Pestaña | Qué hace | API |
+|---|---|---|
+| **Colaboradores** | Listado de usuarios con nivel de avance del plan, posición actual, posición futura, última calificación, evaluación del agente y resumen de logros con palabras clave. Búsqueda y exportación a CSV. | `GET /api/admin/colaboradores` |
+| **Reporte del agente** | Auditoría: cada llamada a ICA con operación, proveedor, tokens, costo y valoración. | `GET /api/admin/reporte` |
+| **Base de conocimiento** | Documentos indexados y sincronización. | `GET /api/admin/conocimiento` |
 
-**Demo (usuaria sintética Valeria):**
+### Reglas
+
+- **Juego** ([`services/juego.py`](backend/app/services/juego.py)): +20 XP por semana con commit, +20 XP por competencia completa; las vacaciones (tabla `pausas`) no rompen la racha y la meta de equipo solo muestra conteos agregados. No hay ranking individual.
+- **Plan y seguimiento** ([`services/carrera.py`](backend/app/services/carrera.py)): el cronograma programa 2 acciones en paralelo de 2 semanas cada una. Cada día se eligen hasta 3 metas en este orden: arrastradas de ayer, activas (rotan por día), atrasadas y próximas.
+- **Evaluación del agente:** se compara contra la última calificación registrada en Feedback. «Avanzaste» si el agente puntúa, en promedio, al menos **0,25** puntos más (`UMBRAL_AVANCE`); sin calificación previa, el veredicto es «sin referencia».
+- **Competencias** ([`services/competencias.py`](backend/app/services/competencias.py)): Diccionario de Competencias 2026. Core: Excelencia, Trabajo en equipo, Orientación a las personas, Innovación, Accountability. Específicas: Adaptabilidad al cambio, Liderazgo, Entendimiento del negocio, Manejo de conflictos. Escala 1–5: No lo describe, Requiere desarrollo, Lo describe, Sobresaliente, Referente.
+
+**Política de Uso de IA de Bluetab:** los puntos, la racha y la evaluación del agente **no son calificaciones oficiales** ni se usan para evaluar desempeño; nada se envía al jefe: el colaborador lo revisa y decide (aprobación humana). Los datos de la demo son ficticios.
+
+### Diseño
+
+El frontend sigue el diseño de `Commit-aterrizaje.html`: tipografías Bricolage Grotesque, DM Sans y JetBrains Mono; paleta tinta `#1A1550`, índigo `#2E2A7B`, lavanda `#ECECFA`, naranja `#E8590C` y ámbar `#FFB21A`, más los colores del logo (azul `#1E2A8C`, morado `#6B2C91`, celeste `#3D9BE9`). La **mascota de BlueGrow** (`frontend/public/marca/`) acompaña cada pestaña con mensajes de estado. Estilos en [`frontend/src/styles.css`](frontend/src/styles.css) y piezas compartidas en [`components/ui.jsx`](frontend/src/components/ui.jsx).
+
+### Demo (usuaria sintética Valeria)
 
 1. Crear la cuenta en la pantalla de acceso: matrícula `BT0004`, correo `valeria.demo@ejemplo.com`.
 2. Cargar su semestre de ejemplo (14 commits, 23 evidencias, racha 5): `docker compose exec backend python -m app.demo_semestre valeria.demo@ejemplo.com` (o, en local, desde `backend/`: `python -m app.demo_semestre valeria.demo@ejemplo.com`). Las fechas son relativas al día en que se ejecuta; con `--forzar` se vuelve a cargar.
-3. Recorrido: **Mi repo** → **Commit semanal** («Esta semana guié a un compañero nuevo durante todo el sprint»: completa Liderazgo, 3 de 3) → **Release** → con el usuario admin, **Reporte del agente**.
+3. Recorrido: **Mi repo** → **Plan de carrera** (completar PDI y FODA, generar el plan) → **Commit y seguimiento** (marcar las metas del día, registrar una iniciativa) → **Feedback** (registrar calificación y comentarios: el plan se replantea) → **Mis logros** (*Generar evaluación*) → con el usuario admin, **Colaboradores** y **Reporte del agente**.
 
-Si la base ya existía antes de esta versión, aplicar a mano `backend/sql/004_commit.sql` y `005_demo_commit.sql`.
+Si la base ya existía, aplicar a mano los scripts que falten en orden: `004_commit.sql`, `005_demo_commit.sql` y `006_plan_seguimiento_logros.sql` (ver [Solución de problemas](#16-solución-de-problemas)).
 
-**Ciudad del semestre (opcional):** `frontend/public/ciudad/<nombre>.webp` es una imagen pre-renderizada con Blender a partir de datos sintéticos. No interviene en ninguna respuesta; si se borra la carpeta, la pantalla de Release funciona igual.
+**Release:** el endpoint `POST /api/release` (borrador de autoevaluación) sigue disponible en la API, pero ya no tiene pestaña. La imagen opcional `frontend/public/ciudad/` tampoco se muestra.
 
 **Herramientas de desarrollo declaradas:** parte del código y de las pruebas se escribió con asistencia de IA (Claude) y fue revisado por el equipo. El motor de la solución en ejecución es ICA.
 
@@ -63,31 +81,36 @@ Si la base ya existía antes de esta versión, aplicar a mano `backend/sql/004_c
 |---|---|
 | **Acceso seguro** | Cuenta propia con matrícula, correo y contraseña. Solo pueden registrarse las matrículas que RR. HH. cargó antes. |
 | **Términos y condiciones** | Aceptación obligatoria con versión y fecha como evidencia. |
-| **Plan de carrera** | El agente propone ruta (lateral o ascendente), PDI, FODA, competencias y acciones, usando fragmentos de la base de conocimiento. El plan **cita sus fuentes** (documento y diapositiva, página u hoja). |
-| **Bot de seguimiento** | Chat dentro de la web. Cada día muestra las acciones del día y responde preguntas apoyándose en la base de conocimiento. |
-| **Feedback y avance** | Puntajes por competencia, estimado A/B/C (no oficial), sugerencia del agente e histórico. |
+| **Plan de carrera** | A partir de los formularios de PDI y FODA, el agente propone ruta (lateral o ascendente), posición futura, FODA, competencias requeridas, acciones y cronograma, usando fragmentos de la base de conocimiento. El plan **cita sus fuentes** (documento y diapositiva, página u hoja). |
+| **Commit y seguimiento** | Metas diarias tomadas del cronograma, recordatorios, cierre del día (logrado / no logrado / más tiempo), chat con el bot, commit semanal e iniciativas propias que actualizan el plan. |
+| **Mis logros** | Resumen semanal, hitos, línea de tiempo y evaluación del agente comparada con la última calificación del jefe. |
+| **Feedback** | Calificación y comentarios del jefe; el agente replantea acciones y cronograma con esos comentarios. |
+| **Colaboradores** *(admin)* | Avance, posiciones, última calificación y logros con palabras clave de cada usuario. |
 | **Valoración de respuestas** | Cada respuesta del agente tiene botones «¿Te sirvió? Sí / No». Es la señal principal para mejorar el agente. |
 | **Base de conocimiento** *(admin)* | Sincroniza los archivos de SharePoint: extrae el texto, lo divide en fragmentos, calcula embeddings y los indexa. |
 | **Reporte del agente** *(admin)* | KPIs del agente, KPIs de uso, costo por sesión de cada usuario y exportación a CSV. |
 | **Auditoría** | Cada llamada al agente queda registrada en la base de datos (prompt, respuesta, fuentes, tokens, costo, latencia, estado) y no se puede modificar ni borrar. |
 
-> Los estimados de calificación son **no oficiales**. La calificación oficial la define la evaluación de desempeño.
+> Los estimados de calificación y la evaluación del agente son **no oficiales**. La calificación oficial la define la evaluación de desempeño.
 
 ## 2. Recorrido del colaborador
 
 ```mermaid
 flowchart LR
     A[Crear cuenta] --> B[Aceptar T&C]
-    B --> C[Generar plan<br/>con fuentes oficiales]
-    C --> D[Seguimiento diario<br/>chat con el bot]
-    D --> E[Registrar feedback]
-    E --> F[Ver avance]
-    F --> D
+    B --> P[Formularios<br/>PDI y FODA]
+    P --> C[Generar plan<br/>acciones · cronograma · fuentes]
+    C --> D[Metas del día<br/>recordatorios y cierre]
+    D --> I[Iniciativas propias]
+    I --> C
+    D --> L[Mis logros<br/>hitos · evaluación del agente]
+    L --> E[Feedback del jefe]
+    E -->|replantea acciones<br/>y cronograma| C
     C -.-> V[Valorar respuestas<br/>Sí / No]
     D -.-> V
 ```
 
-El administrador además sincroniza la base de conocimiento y revisa el reporte del agente.
+El administrador sincroniza la base de conocimiento, revisa el reporte del agente y sigue a los colaboradores en **Colaboradores**.
 
 ## 3. Arquitectura
 
@@ -116,7 +139,7 @@ flowchart LR
 - **Una sola base de datos.** Negocio, vectores, auditoría y analítica viven en PostgreSQL: un solo respaldo y consultas que cruzan todo (por ejemplo, costo por sesión).
 - **La base de conocimiento no se sube a ICA.** El backend busca los fragmentos y los envía como contexto en cada llamada. Así no se depende de funciones de ICA no documentadas y cada respuesta cita sus fuentes.
 - **Todo pasa por un punto auditado.** Ningún router llama al modelo directamente: usan `services/agente.py`, que mide, calcula el costo y registra cada interacción.
-- **Sin Google ni tareas programadas obligatorias.** El seguimiento se genera al abrir la pantalla; la sincronización se lanza con un botón o con un comando que se puede programar con cron.
+- **Sin Google ni tareas programadas obligatorias.** El seguimiento y las metas del día se generan al abrir la pantalla; los recordatorios son notificaciones del navegador; la sincronización se lanza con un botón o con un comando que se puede programar con cron.
 
 ## 4. Flujo de datos
 
@@ -148,20 +171,26 @@ sequenceDiagram
     participant BE as Backend
     participant DB as PostgreSQL
     participant IA as ICA (o modo demo)
+    FE->>BE: POST /api/plan/formulario (PDI + FODA)
     FE->>BE: POST /api/plan/generar
     BE->>DB: búsqueda híbrida: vectores (pgvector) + texto completo
     DB-->>BE: 6 fragmentos más relevantes
-    BE->>IA: agente_plan (nivel, ruta, contexto oficial)
+    BE->>IA: agente_plan (nivel, PDI, respuestas FODA, contexto oficial)
     IA-->>BE: JSON del plan + tokens usados
     BE->>DB: interacciones_agente (prompt, respuesta, fragmentos, tokens, costo, latencia)
+    BE->>BE: normaliza acciones y completa el cronograma
     BE->>DB: planes (con fuentes) + eventos_uso
     BE-->>FE: plan con fuentes citadas
 ```
 
-### 4.3 Seguimiento diario, feedback y valoración
+### 4.3 Seguimiento diario, logros, feedback y valoración
 
-- **Seguimiento:** al abrir la pantalla, si no hay mensaje de hoy, el agente lo genera (uno por día, garantizado por un índice único). Las preguntas del colaborador se responden con su plan, su último estimado, la conversación reciente y 3 fragmentos de la base de conocimiento.
-- **Feedback:** se guardan los puntajes, se calcula el estimado y el agente sugiere un ajuste.
+- **Metas del día:** al abrir *Commit y seguimiento* se crean en `compromisos_diarios` hasta 3 metas tomadas del cronograma, más las que quedaron pendientes o con «más tiempo» ayer. Al marcar todas, el bot cierra el día con un mensaje.
+- **Recordatorios:** el navegador avisa a las horas de `RECORDATORIO_INICIO`, `RECORDATORIO_CIERRE` y `RECORDATORIO_ULTIMO` si la app está abierta y el colaborador dio permiso de notificaciones.
+- **Chat:** el mensaje del día (uno por día, garantizado por un índice único) y las respuestas usan el plan, las metas de hoy, la última calificación del jefe, la conversación reciente y 3 fragmentos de la base de conocimiento.
+- **Iniciativas:** se guardan en el plan como acción «Iniciativa propia» con 2 semanas en el cronograma.
+- **Feedback:** se guarda la calificación y los comentarios; `agente_feedback` devuelve acciones y cronograma replanteados, que reemplazan los del plan (con registro en `ajustes`). Las metas pendientes de hoy se vuelven a elegir.
+- **Logros:** la línea de tiempo se arma con evidencias, metas logradas, iniciativas, feedbacks y planes. La evaluación (`agente_evaluacion`, 4 fragmentos del diccionario) se guarda en `evaluaciones_agente`.
 - **Valoración:** «Sí / No» sobre cualquier respuesta crea o actualiza una fila en `valoraciones_interaccion`.
 
 Cada uno de estos pasos registra su interacción en `interacciones_agente` y su evento en `eventos_uso`.
@@ -176,11 +205,22 @@ Los documentos oficiales (PowerPoint, PDF, Excel y Word) se descargan del site d
 
 | Entorno | Fuente | Configuración |
 |---|---|---|
-| Desarrollo (por defecto) | Carpeta local [`base_conocimiento_demo/`](base_conocimiento_demo/) con 4 archivos **sintéticos** | `FUENTE_CONOCIMIENTO=local` |
+| Desarrollo (por defecto) | Carpeta local [`base_conocimiento_demo/`](base_conocimiento_demo/) | `FUENTE_CONOCIMIENTO=local` |
 | Pruebas con SharePoint | Ruta de prueba `https://contoso.sharepoint.com/sites/BlueGrow-Demo` → biblioteca `Documentos` → carpeta `BaseConocimiento/PlanCarrera` | `FUENTE_CONOCIMIENTO=sharepoint` |
 | Producción | Ruta oficial (reemplaza la de prueba en `.env`) | `SHAREPOINT_SITIO`, `SHAREPOINT_BIBLIOTECA`, `SHAREPOINT_CARPETA` |
 
-Los archivos sintéticos se regeneran con `python scripts/generar_base_conocimiento_demo.py`. Contienen un diccionario de competencias (Word), el path de carrera (PowerPoint), la matriz de niveles y cursos (Excel) y una política de evaluación (PDF). **Todo su contenido es ficticio.**
+La carpeta local contiene los documentos de referencia de carrera. **No se versionan** (están en `.gitignore`): cada persona los copia a `base_conocimiento_demo/` desde la fuente oficial antes de sincronizar.
+
+| Archivo | Uso en BlueGrow |
+|---|---|
+| `Carreras 2026.pdf`, `Carreras Bluetab V2026.pdf`, `Carreras 07-01-presentación 2026.pdf` | Rutas y posiciones para el plan |
+| `Diccionario de Competencias 2026.pdf` | Competencias, niveles y conductas (plan, feedback y evaluación) |
+| `Criterios de cambios de categorías para publicar.xlsx`, `Lineamientos Críterios de Cambios de Categorías.pdf`, `Presentación cambios de categoria Enero 2026.pdf` | Requisitos para cambiar de categoría |
+| `Mi PDI 2025.xlsx`, `PDI PER-25.pdf` | Plantilla del PDI, FODA y rueda de la vida (base de los formularios) |
+
+> `Mi PDI 2025.xlsx` solo debe contener la plantilla y el ejemplo: se quitaron las hojas con evaluaciones de personas reales. No agregues a esta carpeta archivos con datos personales: todo lo que esté aquí se indexa y puede citarse en las respuestas.
+
+`scripts/generar_base_conocimiento_demo.py` genera, si se necesita, 4 archivos **sintéticos** (Word, PowerPoint, Excel y PDF) para probar la ingesta sin documentos reales. Las pruebas automáticas crean sus propios archivos y no dependen de esta carpeta.
 
 ### 5.2 Extracción de texto (propuesta)
 
@@ -261,15 +301,18 @@ Si los embeddings fallan, sigue funcionando solo con la búsqueda léxica. Solo 
 
 | Agente | Operación | Usa RAG | Devuelve |
 |---|---|---|---|
-| `agente_plan` | `generar_plan` | Sí (6 fragmentos) | JSON: `ruta`, `resumen`, `pdi`, `foda`, `competencias_requeridas`, `acciones` |
-| `agente_feedback` | `sugerir_feedback` | No | Sugerencia de ajuste |
+| `agente_plan` | `generar_plan` | Sí (6 fragmentos) | JSON: `ruta`, `resumen`, `posicion_actual`, `posicion_futura`, `foda`, `competencias_requeridas` (nivel actual y requerido), `pdi`, `acciones`, `cronograma` |
+| `agente_feedback` | `replantear_plan` | No | JSON: `sugerencia`, `cambios`, `acciones`, `cronograma` |
+| `agente_evaluacion` | `evaluar_logros` | Sí (4 fragmentos del diccionario) | JSON: `puntajes` (1–5 por competencia) y `justificacion` |
 | `agente_commit` | `registrar_commit` | No | JSON: `evidencias` (competencia y resumen) y `respuesta` |
 | `agente_release` | `generar_release` | No | JSON: `autoevaluacion`, `oportunidad`, `frase_tarjeta`, `brief` |
-| `agente_seguimiento` | `seguimiento_diario` / `seguimiento_respuesta` | Sí en respuestas (3 fragmentos) | Mensaje del bot |
+| `agente_seguimiento` | `seguimiento_diario` / `seguimiento_respuesta` | Sí en respuestas (3 fragmentos) | Mensaje del bot (recibe las metas de hoy) |
 
 **ICA.** El cliente ([`services/ica_client.py`](backend/app/services/ica_client.py)) usa el formato compatible con OpenAI: `POST {ICA_BASE_URL}/chat/completions` con `Authorization: Bearer`, y lee `choices[0].message.content` y `usage` (tokens). Contrato **verificado el 16/12/2026** con la documentación de ICA (Developer APIs) y una llamada real. Particularidad: aunque se pida `stream: false`, ICA puede devolver en `content` el flujo completo (`data: {…}data: {…}`); el cliente lo une y toma los tokens del último fragmento.
 
-**Proveedor:** si ICA está configurada se usa siempre. Si no y `MODO_DEMO=true`, se usan respuestas simuladas marcadas con «[Modo demo]». Si no, la API responde `503`.
+**Proveedor:** si ICA está configurada se usa siempre. Si no y `MODO_DEMO=true`, se usan respuestas simuladas marcadas con «[Modo demo]» ([`services/demo.py`](backend/app/services/demo.py)), con la misma forma JSON que pide cada agente. Si no, la API responde `503`.
+
+**Validación:** si la respuesta del agente no tiene la forma esperada (por ejemplo, un plan sin `acciones` o puntajes fuera de 1–5 o de competencias que no están en el diccionario), la interacción queda con `estado = respuesta_invalida` y la API responde con error, sin guardar datos a medias.
 
 **Versión de prompts:** cada interacción guarda `VERSION_PROMPTS`. Al cambiar las instrucciones de un agente, sube esta versión para comparar resultados antes y después.
 
@@ -331,7 +374,16 @@ erDiagram
 | `sesiones` | Del login al logout (o vencimiento). Sin IP. | Duración de sesión, usuarios activos, **costo por sesión** |
 | `interacciones_agente` | Prompt completo, respuesta, fragmentos RAG usados, modelo, versión del prompt, tokens, costo, latencia, estado y error | **Log de auditoría** del agente y base de todos los KPIs del agente |
 | `valoraciones_interaccion` | «Útil / no útil» + comentario, una por persona y respuesta | Calidad percibida; detectar respuestas a mejorar |
-| `eventos_uso` | Acciones en la herramienta: `login`, `crear_cuenta`, `aceptar_tc`, `generar_plan`, `ver_plan`, `registrar_feedback`, `ver_avance`, `abrir_seguimiento`, `enviar_mensaje`, `valorar_respuesta`, `sincronizar_conocimiento`, `ver_reporte`, `logout` | KPIs de uso y embudo de adopción |
+| `eventos_uso` | Acciones en la herramienta: `login`, `crear_cuenta`, `aceptar_tc`, `guardar_formulario`, `generar_plan`, `ver_plan`, `registrar_iniciativa`, `abrir_seguimiento`, `actualizar_meta`, `enviar_mensaje`, `registrar_commit`, `ver_juego`, `ver_logros`, `evaluar_logros`, `registrar_feedback`, `ver_avance`, `generar_release`, `valorar_respuesta`, `sincronizar_conocimiento`, `ver_reporte`, `ver_colaboradores`, `logout` | KPIs de uso y embudo de adopción |
+
+Tablas de negocio de BlueGrow ([`sql/006_plan_seguimiento_logros.sql`](backend/sql/006_plan_seguimiento_logros.sql)):
+
+| Tabla | Qué guarda |
+|---|---|
+| `formularios_plan` | Respuestas del PDI y del FODA (una fila por usuario) |
+| `compromisos_diarios` | Metas del día: descripción, estado (`pendiente`, `logrado`, `no_logrado`, `mas_tiempo`) y comentario |
+| `evaluaciones_agente` | Puntajes del agente, comparación con el jefe y veredicto (`avanzaste`, `no_avanzaste`, `sin_referencia`) |
+| `feedbacks.calificacion` | Letra A–E de la calificación del jefe (columna nueva) |
 
 **Auditoría inmutable.** Un trigger de PostgreSQL rechaza todo `UPDATE` o `DELETE` sobre `interacciones_agente` y `eventos_uso`. Una eliminación por derecho de cancelación (Ley 29733) la ejecuta el DBA con aprobación documentada, desactivando el trigger de forma temporal y dejando constancia.
 
@@ -355,7 +407,7 @@ erDiagram
 
 ## 8. Reporte de seguimiento y KPIs
 
-Pantalla **Reporte del agente** (solo admin). Filtro por periodo (por defecto, últimos 30 días) y descarga del costo por sesión en CSV.
+Pantalla **Reporte del agente** (solo admin). Filtro por periodo (por defecto, últimos 30 días) y descarga del costo por sesión en CSV. La pantalla **Colaboradores** complementa el reporte con el avance de cada persona (ver sección 0).
 
 ### KPIs del agente
 
@@ -399,13 +451,13 @@ Pantalla **Reporte del agente** (solo admin). Filtro por periodo (por defecto, �
 bluegrow-plan-carrera/
 ├── docker-compose.yml          # Base de datos (pgvector), backend y frontend
 ├── .env.example                # Plantilla de configuración (copiar a .env)
-├── base_conocimiento_demo/     # 4 archivos SINTÉTICOS: .docx, .pptx, .xlsx, .pdf
+├── base_conocimiento_demo/     # Documentos de carrera, competencias y PDI (fuente local del RAG)
 ├── scripts/
 │   └── generar_base_conocimiento_demo.py
 ├── backend/
 │   ├── app/
 │   │   ├── main.py, config.py, db.py, models.py, schemas.py, deps.py
-│   │   ├── routers/            # auth, registro, plan, feedback, seguimiento, valoraciones, admin
+│   │   ├── routers/            # auth, registro, plan, seguimiento, commit, logros, feedback, release, valoraciones, admin
 │   │   ├── services/
 │   │   │   ├── agente.py       # Ejecución auditada de agentes (tokens, costo, latencia)
 │   │   │   ├── ica_client.py   # Cliente de ICA (formato OpenAI)
@@ -414,7 +466,10 @@ bluegrow-plan-carrera/
 │   │   │   ├── embeddings.py   # Embeddings locales (fastembed) o ICA
 │   │   │   ├── reportes.py     # KPIs del agente, de uso y de costos
 │   │   │   ├── telemetria.py   # Sesiones y eventos de uso
-│   │   │   └── auth.py, estimador.py
+│   │   │   ├── carrera.py      # Cronograma, metas del día, línea de tiempo, comparación de evaluaciones
+│   │   │   ├── competencias.py # Diccionario de Competencias 2026
+│   │   │   ├── juego.py        # XP, racha y competencias completas
+│   │   │   └── auth.py, estimador.py, reloj.py
 │   │   └── ingesta/
 │   │       ├── fuentes.py      # SharePoint (Microsoft Graph) y carpeta local
 │   │       ├── extractores.py  # PDF, Word, PowerPoint, Excel
@@ -424,12 +479,17 @@ bluegrow-plan-carrera/
 │   ├── sql/
 │   │   ├── 001_schema.sql          # Tablas, índices y triggers de auditoría
 │   │   ├── 002_vistas_analitica.sql# Vistas para reporte y BI
-│   │   └── 003_datos_demo.sql      # Usuarios sintéticos (incluye un admin)
+│   │   ├── 003_datos_demo.sql      # Usuarios sintéticos (incluye un admin)
+│   │   ├── 004_commit.sql, 005_demo_commit.sql
+│   │   └── 006_plan_seguimiento_logros.sql # Formularios, metas diarias, evaluaciones
 │   └── tests/
-├── frontend/src/
-│   ├── App.jsx, api.js
-│   ├── components/Valoracion.jsx
-│   └── pages/                  # Acceso, Terminos, Seguimiento, Plan, Feedback, Avance, Reporte, Conocimiento
+├── frontend/
+│   ├── public/marca/           # Mascota, logo y favicon de BlueGrow
+│   └── src/
+│       ├── App.jsx, api.js, styles.css
+│       ├── components/         # ui.jsx (piezas del diseño), Valoracion.jsx
+│       └── pages/              # Acceso, Terminos, MiRepo, Plan, Seguimiento, Logros, Feedback,
+│                               # Colaboradores, Reporte, Conocimiento
 └── docs/                       # DEPENDENCIAS.md y flujo_datos.drawio
 ```
 
@@ -457,7 +517,7 @@ Comandos para **PowerShell en Windows**; se indica el equivalente en macOS/Linux
    ```
    La base crea tablas, vistas, triggers y los usuarios de prueba. Espera a ver `Uvicorn running on http://0.0.0.0:8000`.
 4. **Abrir** [http://localhost:8080](http://localhost:8080).
-5. **Cargar la base de conocimiento.** Crea la cuenta de administrador (pestaña «Crear cuenta»), acepta los T&C, entra a **Base de conocimiento** y pulsa **Sincronizar ahora**. La primera vez tarda unos minutos por la descarga del modelo. Debe mostrar 4 documentos y 15 fragmentos.
+5. **Cargar la base de conocimiento.** Crea la cuenta de administrador (pestaña «Crear cuenta»), acepta los T&C, entra a **Base de conocimiento** y pulsa **Sincronizar ahora**. La primera vez tarda unos minutos por la descarga del modelo. Debe listar los documentos de `base_conocimiento_demo/` sin errores.
 
    | Rol | Matrícula | Correo |
    |---|---|---|
@@ -467,8 +527,8 @@ Comandos para **PowerShell en Windows**; se indica el equivalente en macOS/Linux
    | Colaborador | `BT0003` | `maria.demo@ejemplo.com` |
 
    Contraseña: la que elijas (mínimo 8 caracteres).
-6. **Probar como colaborador.** Sal, crea la cuenta `BT0001`, genera tu plan (verás las fuentes citadas), entra a Seguimiento, pregunta algo al bot y valora las respuestas.
-7. **Ver el reporte.** Vuelve a entrar como administrador y abre **Reporte del agente**.
+6. **Probar como colaborador.** Sal y crea la cuenta `BT0001`. En **Plan de carrera** completa el PDI y el FODA y genera el plan (verás acciones, cronograma y fuentes). En **Commit y seguimiento** acepta las notificaciones, marca las metas del día y registra una iniciativa. Registra un **Feedback** con comentarios y revisa cómo cambia el plan. En **Mis logros** pulsa *Generar evaluación*.
+7. **Ver los reportes.** Vuelve a entrar como administrador y abre **Colaboradores** y **Reporte del agente**.
 8. **Detener:**
    ```powershell
    docker compose down        # conserva los datos
@@ -548,7 +608,7 @@ Comandos para **PowerShell en Windows**; se indica el equivalente en macOS/Linux
    ```
    `SHAREPOINT_BIBLIOTECA` es el nombre de la biblioteca tal como aparece en SharePoint (en tenants en inglés suele ser `Documents` o `Shared Documents`). Se leen también las subcarpetas.
 4. **Reiniciar el backend y sincronizar** desde *Base de conocimiento*. Si falla, el historial de sincronizaciones muestra el motivo (credenciales, permiso o ruta).
-5. **Para pasar a la ruta oficial**, cambia solo `SHAREPOINT_SITIO`, `SHAREPOINT_BIBLIOTECA` y `SHAREPOINT_CARPETA` y vuelve a sincronizar. Los documentos que ya no estén en la ruta configurada, y los de la carpeta local sintética, se desactivan y sus fragmentos se borran: solo una fuente alimenta el RAG a la vez.
+5. **Para pasar a la ruta oficial**, cambia solo `SHAREPOINT_SITIO`, `SHAREPOINT_BIBLIOTECA` y `SHAREPOINT_CARPETA` y vuelve a sincronizar. Los documentos que ya no estén en la ruta configurada, y los de la carpeta local, se desactivan y sus fragmentos se borran: solo una fuente alimenta el RAG a la vez.
 
 ## 12. Variables de entorno
 
@@ -564,7 +624,8 @@ Plantilla completa y comentada: [`.env.example`](.env.example). **Nunca subas `.
 | Base de conocimiento | `FUENTE_CONOCIMIENTO`, `CARPETA_CONOCIMIENTO_LOCAL`, `SHAREPOINT_*` | Ver secciones 5 y 11 |
 | Fragmentos | `FRAGMENTO_TAMANO`, `FRAGMENTO_SOLAPE` | 1000 / 150 caracteres |
 | Embeddings | `EMBEDDINGS_PROVEEDOR`, `EMBEDDINGS_MODELO`, `EMBEDDINGS_DIMENSION`, `EMBEDDINGS_CACHE` | La dimensión debe coincidir con `vector(384)` |
-| Otros | `ZONA_HORARIA`, `CORS_ORIGINS`, `VERSION_TC`, `VERSION_PROMPTS`, `UMBRAL_A`, `UMBRAL_B`, `VITE_API_URL` | |
+| Recordatorios | `RECORDATORIO_INICIO`, `RECORDATORIO_CIERRE`, `RECORDATORIO_ULTIMO` | `09:00`, `17:30`, `20:30` (hora local, formato HH:MM) |
+| Otros | `ZONA_HORARIA`, `CORS_ORIGINS`, `VERSION_TC`, `VERSION_PROMPTS` (hoy `2026.12.2`), `UMBRAL_A`, `UMBRAL_B`, `VITE_API_URL` | |
 
 ## 13. Pruebas
 
@@ -573,7 +634,7 @@ cd backend
 pytest
 ```
 
-Cubren: estimador, contraseñas y tokens, cliente de ICA (simulado), cálculo de costos, fusión de rankings del RAG, extracción de los cuatro formatos con los archivos sintéticos, fragmentación, fuente local, **SharePoint con Microsoft Graph simulado**, la respuesta en flujo de ICA, las reglas del juego y el recorrido completo de Commit por la API (commit → juego → release → auditoría) en modo demo con SQLite en memoria. No necesitan PostgreSQL, ICA ni SharePoint.
+Cubren: estimador, contraseñas y tokens, cliente de ICA (simulado), cálculo de costos, fusión de rankings del RAG, extracción de los cuatro formatos con archivos que genera la propia prueba, fragmentación, fuente local, **SharePoint con Microsoft Graph simulado**, la respuesta en flujo de ICA, las reglas del juego, el cronograma y las metas diarias, la línea de tiempo y la comparación de evaluaciones, el recorrido de Commit (commit → juego → release) y el recorrido completo de BlueGrow por la API (formulario → plan → metas → iniciativa → feedback con replanteo → logros y evaluación → reporte de colaboradores → auditoría) en modo demo con SQLite en memoria. No necesitan PostgreSQL, ICA ni SharePoint.
 
 ## 14. Referencia de la API
 
@@ -586,13 +647,26 @@ Documentación interactiva en http://localhost:8000/docs. Salvo crear cuenta, lo
 | POST | `/api/auth/logout` | Sesión | Cierra la sesión (el token deja de servir) |
 | GET | `/api/auth/perfil` | Sesión | Datos, rol y estado de T&C |
 | POST | `/api/registro/aceptar-tc` | Sesión | Acepta los T&C vigentes |
-| POST | `/api/plan/generar` | T&C | Genera un plan con RAG |
+| GET | `/api/plan/formulario` | T&C | Formularios PDI y FODA guardados, competencias y niveles |
+| POST | `/api/plan/formulario` | T&C | Guarda PDI y FODA |
+| POST | `/api/plan/generar` | T&C | Genera un plan con RAG a partir del formulario |
 | GET | `/api/plan/actual` | T&C | Plan activo |
+| GET | `/api/plan/avance` | T&C | Avance del plan y posición actual / futura |
+| POST | `/api/plan/iniciativa` | T&C | Agrega una iniciativa propia al plan |
+| GET | `/api/seguimiento/hoy` | T&C | Metas del día, pendientes y horas de recordatorio |
+| POST | `/api/seguimiento/metas/{id}` | T&C | Marca una meta de hoy: `logrado`, `no_logrado` o `mas_tiempo` |
 | GET | `/api/seguimiento` | T&C | Conversación; genera el mensaje del día si falta |
 | POST | `/api/seguimiento/mensaje` | T&C | Pregunta al bot |
-| POST | `/api/feedback` | T&C | Registra feedback y devuelve el estimado |
+| POST | `/api/commit` · GET `/api/commit` | T&C | Registra el commit semanal · lista evidencias |
+| GET | `/api/juego` | T&C | Semanas, racha, XP y competencias |
+| GET | `/api/logros` | T&C | Línea de tiempo, hitos, última calificación y última evaluación |
+| POST | `/api/logros/evaluar` | T&C | Evaluación del agente y veredicto |
+| POST | `/api/feedback` | T&C | Registra calificación y comentarios; replantea el plan |
+| GET | `/api/feedback` | T&C | Histórico de feedback |
 | GET | `/api/avance` | T&C | Histórico de estimados |
+| POST | `/api/release` | T&C | Borrador de autoevaluación (sin pestaña) |
 | POST | `/api/agente/valorar` | T&C | Valora una respuesta propia del agente |
+| GET | `/api/admin/colaboradores` | Admin | Avance, posiciones, calificación y logros por colaborador |
 | GET | `/api/admin/reporte?desde=&hasta=` | Admin | KPIs del agente, de uso y de costos |
 | GET | `/api/admin/reporte/costos-por-sesion.csv` | Admin | Costo por sesión en CSV |
 | GET | `/api/admin/conocimiento` | Admin | Configuración, documentos y sincronizaciones |
@@ -627,15 +701,19 @@ Documentación interactiva en http://localhost:8000/docs. Salvo crear cuenta, lo
 | El plan no cita fuentes | Base de conocimiento vacía | Sincroniza desde *Base de conocimiento* |
 | Error de CORS | URL del frontend no permitida | Agrégala a `CORS_ORIGINS` |
 | Cambié un `.sql` y no se aplica | Solo corren al crear la base | `docker compose down -v` (borra los datos) |
+| Error `relation "formularios_plan" does not exist` o falta la columna `calificacion` | La base se creó antes de la versión BlueGrow | `Get-Content backend\sql\006_plan_seguimiento_logros.sql \| docker compose exec -T db psql -U bluegrow -d bluegrow` |
+| No llegan los recordatorios | Permiso de notificaciones denegado o app cerrada | Permite las notificaciones del sitio; con la app cerrada no hay avisos (ver Pendientes) |
 
 ## 17. Pendientes antes de producción
 
 - [ ] **ICA:** confirmar con IBM URL base, modelo, contrato de `chat/completions`, endpoint de embeddings, límites y **tarifa** (reemplazar la provisional).
 - [ ] **SharePoint:** registrar la aplicación en Entra ID con `Sites.Selected`, definir la ruta oficial y reemplazar la de prueba.
 - [ ] **Base de conocimiento:** confirmar que los documentos oficiales tienen texto (no escaneados) y formatos modernos; si no, incorporar Docling.
-- [ ] **Agentes:** definir con RR. HH. las instrucciones de los tres agentes y su versión inicial.
+- [ ] **Agentes:** validar con RR. HH. las instrucciones de los agentes (plan, seguimiento, feedback, evaluación, commit) y el umbral de avance (0,25).
+- [ ] **Recordatorios fuera de la app:** hoy son notificaciones del navegador con la app abierta; para correo o Teams se necesita un planificador en el backend.
+- [ ] **Base de conocimiento en el repositorio:** confirmar que los documentos de `base_conocimiento_demo/` pueden publicarse; si el repositorio es público, sacarlos y usar SharePoint.
 - [ ] **Legal:** texto de T&C, base legal, inscripción del banco de datos ante la ANPD (Ley 29733), **retención de los logs de auditoría** y procedimiento de cancelación.
-- [ ] **Evaluación:** validar fórmula y umbrales A/B/C; reemplazar las competencias de ejemplo de `Feedback.jsx`.
+- [ ] **Evaluación:** validar la fórmula y los umbrales A/B/C del estimado.
 - [ ] **Seguridad:** recuperación de contraseña, límite de intentos de login, HTTPS y copias de seguridad.
 
 ## 18. Seguridad y privacidad
@@ -649,4 +727,5 @@ Documentación interactiva en http://localhost:8000/docs. Salvo crear cuenta, lo
 - Logs de auditoría inmutables (trigger) y vista de análisis sin nombre ni correo.
 - Las respuestas del agente se muestran como texto plano (nunca como HTML).
 - Secretos solo en variables de entorno; el repositorio no contiene credenciales.
-- Solo datos sintéticos en desarrollo y pruebas.
+- Usuarios sintéticos en desarrollo y pruebas; la base de conocimiento no debe contener evaluaciones ni datos personales de colaboradores.
+- La evaluación del agente y los puntos del juego no son calificaciones oficiales y no se comparten con el jefe.

@@ -23,9 +23,17 @@ def test_mensaje_diario_usa_acciones_del_plan():
     assert "Acción única" in demo.responder("agente_seguimiento", _usuario(datos))
 
 
-def test_sugerencia_feedback_apunta_a_la_competencia_mas_baja():
-    datos = {"puntajes": {"liderazgo": 2, "comunicacion": 5}}
-    assert "liderazgo" in demo.responder("agente_feedback", _usuario(datos))
+def test_replanteo_feedback_apunta_a_la_competencia_mas_baja():
+    datos = {
+        "codigos_puntajes": {"liderazgo": 2, "excelencia": 5},
+        "comentarios_jefe": "Debe exponer más ante el cliente",
+        "plan_actual": {"acciones": ["Acción previa"]},
+    }
+    r = json.loads(demo.responder("agente_feedback", _usuario(datos)))
+    assert "Liderazgo" in r["sugerencia"]
+    assert r["acciones"][0].startswith("Reforzar Liderazgo")
+    assert any("exponer más ante el cliente" in a for a in r["acciones"])
+    assert "Acción previa" in r["acciones"] and len(r["cambios"]) == 2
 
 
 def test_tsquery_solo_conserva_palabras_seguras():

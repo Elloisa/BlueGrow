@@ -9,13 +9,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from .config import get_settings
-from .routers import admin, auth, commit, feedback, plan, registro, release, seguimiento, valoraciones
+from .routers import admin, auth, commit, feedback, logros, plan, registro, release, seguimiento, valoraciones
 from .services.ica_client import ICANoDisponible
 
 app = FastAPI(
-    title="Commit · Agente de crecimiento Bluetaber (equipo BlueGrow)",
-    version="0.2.0",
-    description="API del piloto de planes de carrera para Bluetabers. Estimados no oficiales.",
+    title="BlueGrow · Agente de crecimiento",
+    version="0.3.0",
+    description="API de BlueGrow, el agente de crecimiento de los Bluetabers. Las evaluaciones del agente son referenciales, no oficiales.",
 )
 
 # CORS: solo los orígenes de CORS_ORIGINS pueden llamar a la API desde el navegador.
@@ -35,6 +35,7 @@ app.include_router(valoraciones.router)
 app.include_router(admin.router)
 app.include_router(commit.router)
 app.include_router(release.router)
+app.include_router(logros.router)
 
 
 @app.exception_handler(ICANoDisponible)

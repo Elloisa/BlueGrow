@@ -66,7 +66,12 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173,http://localhost:8080"
     version_tc: str = "2026.1"
     # Versión de las instrucciones (prompts) de los agentes; se guarda en cada interacción
-    version_prompts: str = "2026.12.1"
+    version_prompts: str = "2026.12.2"
+    # Recordatorios del seguimiento diario (hora local, HH:MM): metas del día, pregunta de
+    # cierre («¿lo lograste?») y último aviso antes de que termine el día.
+    recordatorio_inicio: str = "09:00"
+    recordatorio_cierre: str = "17:30"
+    recordatorio_ultimo: str = "20:30"
     umbral_a: float = 85.0
     umbral_b: float = 70.0
 

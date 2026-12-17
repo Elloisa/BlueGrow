@@ -24,6 +24,12 @@ EVENTOS = {
     "registrar_commit",
     "ver_juego",
     "generar_release",
+    "guardar_formulario",
+    "registrar_iniciativa",
+    "actualizar_meta",
+    "ver_logros",
+    "evaluar_logros",
+    "ver_colaboradores",
 }
 
 

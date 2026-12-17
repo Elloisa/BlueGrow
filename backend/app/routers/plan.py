@@ -15,6 +15,7 @@ from ..db import get_db
 from ..deps import Contexto, contexto_con_tc
 from ..models import ColaboradorAutorizado, Plan
 from ..schemas import PlanIn, PlanOut
+from ..services.formato import leer_json
 from ..services import agente, rag
 from ..services.telemetria import registrar_evento
 
@@ -31,12 +32,9 @@ INSTRUCCIONES_PLAN = (
 
 def _validar_plan(texto: str) -> str | None:
     """Devuelve un mensaje de error si la respuesta no es un plan válido."""
-    try:
-        contenido = json.loads(texto)
-    except json.JSONDecodeError:
-        return "La respuesta no es JSON válido"
-    if not isinstance(contenido, dict):
-        return "La respuesta no es un objeto JSON"
+    contenido = leer_json(texto)
+    if contenido is None:
+        return "La respuesta no es un objeto JSON válido"
     if contenido.get("ruta") not in (None, "lateral", "ascendente"):
         return f"Ruta no válida: {contenido.get('ruta')}"
     return None
@@ -88,7 +86,7 @@ def generar_plan(
         # No se guarda un plan a medias; el error queda auditado en interacciones_agente
         raise HTTPException(status_code=502, detail="El agente devolvió una respuesta no válida")
 
-    contenido = json.loads(resultado.texto)
+    contenido = leer_json(resultado.texto)
     ruta = contenido.get("ruta") or datos.ruta or "lateral"
     # Trazabilidad: documentos oficiales que se usaron como contexto (sin duplicados)
     fuentes = {}

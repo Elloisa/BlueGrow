@@ -1,16 +1,16 @@
-/* Estilos básicos del piloto. Sustituir por la guía visual de BlueGrow cuando esté disponible. */
+/* Estilos del piloto con la paleta de Commit (índigo, lavanda y naranja de Bluetab). */
 body {
   font-family: system-ui, sans-serif;
   margin: 0;
-  color: #1f2937;
-  background: #f9fafb;
+  color: #1A1550;
+  background: #F4F4F8;
 }
 button {
   cursor: pointer;
   padding: 0.45rem 0.9rem;
   border-radius: 6px;
-  border: 1px solid #1e3a8a;
-  background: #1e3a8a;
+  border: 1px solid #2E2A7B;
+  background: #2E2A7B;
   color: #fff;
 }
 button:disabled {
@@ -19,7 +19,7 @@ button:disabled {
 }
 button.secundario {
   background: #fff;
-  color: #1e3a8a;
+  color: #2E2A7B;
 }
 input,
 select,
@@ -50,7 +50,7 @@ textarea {
 }
 .pestanas button[aria-selected="false"] {
   background: #fff;
-  color: #1e3a8a;
+  color: #2E2A7B;
 }
 .app header {
   display: flex;
@@ -58,7 +58,7 @@ textarea {
   gap: 1rem;
   align-items: center;
   padding: 0.75rem 1.5rem;
-  background: #1e3a8a;
+  background: #2E2A7B;
   color: #fff;
 }
 .app header nav {
@@ -72,7 +72,7 @@ textarea {
 }
 .app header button[aria-current="page"] {
   background: #fff;
-  color: #1e3a8a;
+  color: #2E2A7B;
 }
 .usuario {
   font-size: 0.9rem;
@@ -149,7 +149,7 @@ label.casilla {
 }
 .etiqueta {
   font-weight: 600;
-  color: #1e3a8a;
+  color: #2E2A7B;
 }
 form.enviar {
   display: flex;
@@ -190,14 +190,14 @@ button.mini {
   padding: 0.15rem 0.6rem;
   font-size: 0.8rem;
   background: #fff;
-  color: #1e3a8a;
+  color: #2E2A7B;
 }
 button.mini.elegido {
-  background: #1e3a8a;
+  background: #2E2A7B;
   color: #fff;
 }
 .fuentes a {
-  color: #1e3a8a;
+  color: #2E2A7B;
 }
 
 /* ---------- Pantallas de administración ---------- */
@@ -253,7 +253,7 @@ details {
 }
 summary {
   cursor: pointer;
-  color: #1e3a8a;
+  color: #2E2A7B;
   margin-bottom: 0.5rem;
 }
 .estado-error {
@@ -346,3 +346,37 @@ code {
     overflow-x: auto;
   }
 }
+
+/* ---------- Commit: Mi repo, Commit semanal y Release ---------- */
+.marca { font-size: 1.25rem; }
+.marca span { color: #E8590C; }
+.cmd { font-family: ui-monospace, Consolas, monospace; font-size: 0.85rem; color: #B8440A; margin: 0; }
+.cifra { font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+.sem { display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: 6px; max-width: 520px; }
+.sem i { aspect-ratio: 1; border-radius: 6px; background: #ECECFA; }
+.sem .l1 { background: #B9BBEE; }
+.sem .l2 { background: #4541B5; }
+.sem .l3 { background: #E8590C; }
+.sem .ahora { outline: 3px solid #1A1550; outline-offset: 1px; }
+.sem .vac { background: repeating-linear-gradient(45deg, #ECECFA, #ECECFA 4px, #C9C9E8 4px, #C9C9E8 8px); }
+.comp { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.comp div { background: #ECECFA; border-radius: 10px; padding: 0.6rem; font-weight: 600; font-size: 0.9rem; }
+.comp div.completa { background: #2E2A7B; color: #fff; }
+.comp small { display: block; font-weight: 400; }
+.barra { height: 10px; background: #ECECFA; border-radius: 99px; overflow: hidden; max-width: 520px; }
+.barra i { display: block; height: 100%; background: #FFB21A; }
+.log { list-style: none; padding: 0; display: grid; gap: 0.4rem; font-size: 0.9rem; }
+.log time { font-family: ui-monospace, Consolas, monospace; color: #55557A; margin-right: 0.4rem; }
+.burbuja.bot { max-width: 100%; }
+.release { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 1rem; align-items: start; }
+.tarjeta-bloque { background: #fff; border: 1px solid #DDDDF0; border-radius: 12px; padding: 1rem 1.25rem; margin-bottom: 1rem; }
+.tarjeta-bloque h4 { margin: 0.9rem 0 0.2rem; }
+.cierre { background: #2E2A7B; color: #fff; border-radius: 14px; padding: 1.1rem; margin-bottom: 1rem; }
+.cierre .cmd { color: #FFB21A; }
+.cierre img { display: block; width: 100%; border-radius: 10px; margin: 0.6rem 0; }
+.cierre h3 { margin: 0.4rem 0 0.7rem; }
+.cierre button { background: #FFB21A; border-color: #FFB21A; color: #1A1550; font-weight: 700; }
+.tres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; font-size: 0.8rem; }
+.tres div { background: #4541B5; border-radius: 10px; padding: 0.6rem; }
+.tres b { display: block; font-size: 1.6rem; }
+@media (max-width: 760px) { .release { grid-template-columns: 1fr; } }

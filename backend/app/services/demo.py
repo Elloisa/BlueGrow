@@ -17,6 +17,10 @@ def responder(agente: str, mensajes: list[dict]) -> str:
         return json.dumps(_plan(datos), ensure_ascii=False)
     if agente == "agente_feedback":
         return _sugerencia_feedback(datos)
+    if agente == "agente_commit":
+        return json.dumps(_commit(datos), ensure_ascii=False)
+    if agente == "agente_release":
+        return json.dumps(_release(datos), ensure_ascii=False)
     if agente == "agente_seguimiento":
         if datos.get("tipo") == "diario":
             return _mensaje_diario(datos)
@@ -32,6 +36,49 @@ def _ultimo_json(mensajes: list[dict]) -> dict:
             except (json.JSONDecodeError, TypeError):
                 return {}
     return {}
+
+
+_PALABRAS = {
+    "liderazgo": ("lider", "guié", "guie", "mentor", "coordin", "capacit"),
+    "comunicacion": ("present", "expuse", "comité", "comite", "document", "explic"),
+    "orientacion_cliente": ("cliente", "usuario", "requerimiento", "atend"),
+    "trabajo_en_equipo": ("equipo", "compañer", "apoy", "ayud"),
+    "excelencia_tecnica": ("pipeline", "migr", "código", "codigo", "optimic", "automatic", "modelo"),
+}
+
+
+def _commit(datos: dict) -> dict:
+    """Clasificación por palabras clave: solo para recorrer la app sin ICA."""
+    texto = str(datos.get("semana") or "")
+    frases = [f.strip() for f in texto.replace(";", ".").split(".") if f.strip()]
+    evidencias = []
+    for frase in frases:
+        minus = frase.lower()
+        for codigo, claves in _PALABRAS.items():
+            if any(c in minus for c in claves):
+                evidencias.append({"competencia": codigo, "resumen": frase[:200]})
+                break
+        if len(evidencias) == 3:
+            break
+    respuesta = f"{_ETIQUETA}Commit registrado con {len(evidencias)} evidencia(s)."
+    return {"evidencias": evidencias, "respuesta": respuesta}
+
+
+def _release(datos: dict) -> dict:
+    """Arma el borrador juntando las evidencias tal cual: solo para recorrer la app sin ICA."""
+    por_competencia = datos.get("evidencias_por_competencia") or {}
+    auto = [
+        {"competencia": codigo, "texto": " ".join(frases[:4])}
+        for codigo, frases in por_competencia.items() if frases
+    ]
+    pendientes = datos.get("competencias_pendientes") or []
+    brecha = pendientes[0] if pendientes else "seguir sumando evidencias"
+    return {
+        "autoevaluacion": auto,
+        "oportunidad": f"{_ETIQUETA}Reforzar: {brecha}.",
+        "frase_tarjeta": f"{_ETIQUETA}{datos.get('commits', 0)} semanas con registro este semestre.",
+        "brief": {"brecha": str(brecha), "pedido": "Acordar con mi líder una oportunidad para practicarla."},
+    }
 
 
 def _plan(datos: dict) -> dict:

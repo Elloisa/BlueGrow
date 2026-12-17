@@ -22,10 +22,10 @@ class Settings(BaseSettings):
     dominio_permitido: str = ""  # si tiene valor, solo correos de este dominio
 
     # --- ICA de IBM (API compatible con OpenAI) ---
-    ica_base_url: str = ""  # ej. https://<host-ica>/ica/v1  (TODO: confirmar con IBM)
+    ica_base_url: str = ""  # https://api.servicesessentials.ibm.com/v1/chat-models (verificado)
     ica_api_key: str = ""
     ica_ruta_chat: str = "/chat/completions"
-    ica_modelo: str = ""  # modelo habilitado en ICA para el proyecto (TODO: confirmar)
+    ica_modelo: str = ""  # advantage_assist.advantage-assist (verificado)
     ica_temperatura: float = 0.3
     ica_max_tokens: int = 2048
     ica_timeout_segundos: float = 120.0

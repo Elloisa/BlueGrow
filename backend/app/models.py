@@ -112,6 +112,30 @@ class MensajeSeguimiento(Base):
     creado_en: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
+class Evidencia(Base):
+    """Logro semanal clasificado por competencia (Commit). Ver sql/004_commit.sql."""
+
+    __tablename__ = "evidencias"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
+    competencia: Mapped[str] = mapped_column(String(40))
+    resumen: Mapped[str] = mapped_column(String(500))
+    tipo: Mapped[str] = mapped_column(String(20), default="logro")
+    fecha_dia: Mapped[date] = mapped_column(Date)
+    interaccion_id: Mapped[int | None] = mapped_column(ForeignKey("interacciones_agente.id"))
+    creado_en: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class Pausa(Base):
+    """Semana de vacaciones (lunes). Protege la racha."""
+
+    __tablename__ = "pausas"
+
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), primary_key=True)
+    semana: Mapped[date] = mapped_column(Date, primary_key=True)
+
+
 # ---------------------------------------------------------------- Base de conocimiento
 
 

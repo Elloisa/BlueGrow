@@ -3,12 +3,19 @@
 ICA es OBLIGATORIA para ejecutar los agentes del proyecto y este módulo es el único punto
 del código que habla con ella.
 
-Contrato asumido: API compatible con OpenAI ("POST {ICA_BASE_URL}/chat/completions" con
-"Authorization: Bearer <clave>"). Se tomó de una integración pública con ICA, NO de la
-documentación oficial de IBM. TODO: confirmar con IBM la URL base, el modelo, la ruta de
-embeddings, los límites y la tarifa. Si el contrato cambia, solo se ajusta este archivo.
+Contrato verificado el 16/12/2026 contra la documentación de ICA (Developer APIs):
+- POST {ICA_BASE_URL}/chat/completions con "Authorization: Bearer <clave>".
+- ICA_BASE_URL = https://api.servicesessentials.ibm.com/v1/chat-models
+- Clave: ICA UI → Settings → API Keys → ICA APIs.
+- Modelo probado: advantage_assist.advantage-assist.
+
+Particularidad observada: aunque se pida "stream": false, ICA puede devolver dentro de
+choices[0].message.content el flujo completo en formato SSE ("data: {chunk}data: {chunk}…").
+_unir_flujo() reconstruye el texto y toma el consumo de tokens del último fragmento.
+TODO: confirmar la tarifa interna y la ruta de embeddings.
 """
 
+import json
 from dataclasses import dataclass
 
 import httpx
@@ -28,6 +35,41 @@ class RespuestaLLM:
     tokens_entrada: int
     tokens_salida: int
     tokens_estimados: bool  # True si el proveedor no informó el consumo
+
+
+def _unir_flujo(contenido: str) -> tuple[str, dict]:
+    """Si el contenido es un flujo SSE ("data: {...}data: {...}"), devuelve (texto, usage).
+
+    Si no lo es, devuelve el contenido tal cual y un usage vacío.
+    """
+    if not contenido.lstrip().startswith("data:"):
+        return contenido, {}
+    decodificador = json.JSONDecoder()
+    partes: list[str] = []
+    uso: dict = {}
+    i = 0
+    while True:
+        i = contenido.find("data:", i)
+        if i < 0:
+            break
+        j = i + len("data:")
+        while j < len(contenido) and contenido[j].isspace():
+            j += 1
+        if contenido.startswith("[DONE]", j):
+            break
+        try:
+            fragmento, fin = decodificador.raw_decode(contenido, j)
+        except json.JSONDecodeError:
+            i = j
+            continue
+        i = fin
+        for opcion in fragmento.get("choices") or []:
+            texto = (opcion.get("delta") or {}).get("content")
+            if texto:
+                partes.append(texto)
+        if fragmento.get("usage"):
+            uso = fragmento["usage"]
+    return "".join(partes), uso
 
 
 def estimar_tokens(texto: str) -> int:
@@ -72,6 +114,7 @@ class ICAClient:
         cuerpo = {
             "model": self._settings.ica_modelo,
             "messages": mensajes,
+            "stream": False,
             "temperature": self._settings.ica_temperatura,
             "max_tokens": self._settings.ica_max_tokens,
             "user": agente,
@@ -79,15 +122,18 @@ class ICAClient:
         datos = self._post(self._ruta, cuerpo)
 
         # Formato OpenAI: {"choices": [{"message": {"content": "..."}}], "usage": {...}}
+        uso_flujo: dict = {}
         if datos.get("choices"):
-            texto = (datos["choices"][0].get("message", {}).get("content") or "").strip()
+            texto = datos["choices"][0].get("message", {}).get("content") or ""
+            texto, uso_flujo = _unir_flujo(texto)
+            texto = texto.strip()
         # Formato anterior de IBM: {"results": [{"generated_text": "..."}]}
         elif datos.get("results"):
             texto = (datos["results"][0].get("generated_text") or "").strip()
         else:
             raise ICANoDisponible("Respuesta de ICA con un formato no reconocido")
 
-        uso = datos.get("usage") or {}
+        uso = datos.get("usage") or uso_flujo
         entrada = uso.get("prompt_tokens")
         salida = uso.get("completion_tokens")
         estimados = entrada is None or salida is None

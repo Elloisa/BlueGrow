@@ -9,10 +9,16 @@ import Feedback from "./pages/Feedback.jsx";
 import Avance from "./pages/Avance.jsx";
 import Reporte from "./pages/Reporte.jsx";
 import Conocimiento from "./pages/Conocimiento.jsx";
+import MiRepo from "./pages/MiRepo.jsx";
+import Commit from "./pages/Commit.jsx";
+import Release from "./pages/Release.jsx";
 
 const PANTALLAS = {
+  repo: { titulo: "Mi repo", componente: MiRepo },
+  commit: { titulo: "Commit semanal", componente: Commit },
+  plan: { titulo: "Plan de carrera", componente: Plan },
+  release: { titulo: "Release", componente: Release },
   seguimiento: { titulo: "Seguimiento", componente: Seguimiento },
-  plan: { titulo: "Mi plan", componente: Plan },
   feedback: { titulo: "Feedback", componente: Feedback },
   avance: { titulo: "Mi avance", componente: Avance },
 };
@@ -37,7 +43,7 @@ export default function App() {
   // El token se guarda en sessionStorage: sobrevive a recargar la página, no a cerrar la pestaña
   const [token, setToken] = useState(leerToken);
   const [perfil, setPerfil] = useState(null);
-  const [pantalla, setPantalla] = useState("seguimiento");
+  const [pantalla, setPantalla] = useState("repo");
   const [error, setError] = useState("");
 
   const limpiarSesion = useCallback(() => {
@@ -48,7 +54,7 @@ export default function App() {
     }
     setToken(null);
     setPerfil(null);
-    setPantalla("seguimiento");
+    setPantalla("repo");
   }, []);
 
   async function salir() {
@@ -105,13 +111,13 @@ export default function App() {
   }
 
   const disponibles = perfil.rol === "admin" ? { ...PANTALLAS, ...PANTALLAS_ADMIN } : PANTALLAS;
-  const Componente = (disponibles[pantalla] || PANTALLAS.seguimiento).componente;
+  const Componente = (disponibles[pantalla] || PANTALLAS.repo).componente;
   const esAdmin = pantalla in PANTALLAS_ADMIN;
 
   return (
     <div className="app">
       <header>
-        <strong>BlueGrow</strong>
+        <strong className="marca">Commit<span>.</span></strong>
         <nav>
           {Object.entries(disponibles).map(([clave, { titulo }]) => (
             <button

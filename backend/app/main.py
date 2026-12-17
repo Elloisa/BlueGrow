@@ -9,11 +9,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from .config import get_settings
-from .routers import admin, auth, feedback, plan, registro, seguimiento, valoraciones
+from .routers import admin, auth, commit, feedback, plan, registro, release, seguimiento, valoraciones
 from .services.ica_client import ICANoDisponible
 
 app = FastAPI(
-    title="BlueGrow · Planes de carrera",
+    title="Commit · Agente de crecimiento Bluetaber (equipo BlueGrow)",
     version="0.2.0",
     description="API del piloto de planes de carrera para Bluetabers. Estimados no oficiales.",
 )
@@ -33,6 +33,8 @@ app.include_router(feedback.router)
 app.include_router(seguimiento.router)
 app.include_router(valoraciones.router)
 app.include_router(admin.router)
+app.include_router(commit.router)
+app.include_router(release.router)
 
 
 @app.exception_handler(ICANoDisponible)

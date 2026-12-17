@@ -1,4 +1,7 @@
-# BlueGrow · Agente de planes de carrera
+# Commit · Agente de crecimiento Bluetaber (equipo BlueGrow)
+
+> **Hackathon LATAM GenAI 2026.** *Tu carrera merece control de versiones.* Cada semana el colaborador le cuenta al agente qué logró («commit»); el agente, sobre **ICA**, lo ordena por competencia, le dice qué le falta para su siguiente nivel según el plan de carrera y, al cierre del semestre, arma el borrador de su autoevaluación («release»). Ver [Commit: registro semanal, juego y release](#0-commit-registro-semanal-juego-y-release).
+
 
 Aplicación web piloto que usa agentes de IA para acompañar a cada **Bluetaber** en su desarrollo profesional. El agente propone planes de carrera basados en la **base de conocimiento oficial** (archivos PowerPoint, PDF, Excel y Word en SharePoint), hace seguimiento diario dentro de la web y deja trazabilidad completa para auditoría, KPIs y costos.
 
@@ -6,6 +9,7 @@ Aplicación web piloto que usa agentes de IA para acompañar a cada **Bluetaber*
 
 ## Contenido
 
+0. [Commit: registro semanal, juego y release](#0-commit-registro-semanal-juego-y-release)
 1. [Qué hace la aplicación](#1-qué-hace-la-aplicación)
 2. [Recorrido del colaborador](#2-recorrido-del-colaborador)
 3. [Arquitectura](#3-arquitectura)
@@ -26,6 +30,32 @@ Aplicación web piloto que usa agentes de IA para acompañar a cada **Bluetaber*
 18. [Seguridad y privacidad](#18-seguridad-y-privacidad)
 
 ---
+
+## 0. Commit: registro semanal, juego y release
+
+| Pantalla | Qué hace | API |
+|---|---|---|
+| **Mi repo** | El semestre de un vistazo: 26 semanas, racha, XP y competencias (3 evidencias completan una). | `GET /api/juego` |
+| **Commit semanal** | El colaborador escribe su semana; `agente_commit` (ICA) la clasifica en hasta 3 logros por competencia, sin datos del cliente. | `POST /api/commit`, `GET /api/commit` |
+| **Plan de carrera** | Plan con RAG sobre la base de conocimiento oficial (ya existente). | `POST /api/plan/generar` |
+| **Release** | `agente_release` (ICA) redacta el borrador de autoevaluación solo con las evidencias registradas, una frase para la tarjeta y un brief para el one to one. | `POST /api/release` |
+| **Reporte del agente** (admin) | Auditoría: cada llamada a ICA con operación, proveedor, tokens, costo y valoración. | `GET /api/admin/reporte` |
+
+**Reglas del juego** ([`services/juego.py`](backend/app/services/juego.py)): +20 XP por semana con commit, +20 XP por competencia completa, las vacaciones (tabla `pausas`) no rompen la racha y la meta de equipo solo muestra conteos agregados. No hay ranking individual.
+
+**Política de Uso de IA de Bluetab:** los puntos y la racha no se usan para evaluar desempeño; el release no asigna notas ni rangos y no se envía a nadie: el colaborador lo revisa y decide (punto 7 y aprobación humana). Todos los datos de la demo son ficticios.
+
+**Demo (usuaria sintética Valeria):**
+
+1. Crear la cuenta en la pantalla de acceso: matrícula `BT0004`, correo `valeria.demo@ejemplo.com`.
+2. Cargar su semestre de ejemplo (14 commits, 23 evidencias, racha 5): `docker compose exec backend python -m app.demo_semestre valeria.demo@ejemplo.com` (o, en local, desde `backend/`: `python -m app.demo_semestre valeria.demo@ejemplo.com`). Las fechas son relativas al día en que se ejecuta; con `--forzar` se vuelve a cargar.
+3. Recorrido: **Mi repo** → **Commit semanal** («Esta semana guié a un compañero nuevo durante todo el sprint»: completa Liderazgo, 3 de 3) → **Release** → con el usuario admin, **Reporte del agente**.
+
+Si la base ya existía antes de esta versión, aplicar a mano `backend/sql/004_commit.sql` y `005_demo_commit.sql`.
+
+**Ciudad del semestre (opcional):** `frontend/public/ciudad/<nombre>.webp` es una imagen pre-renderizada con Blender a partir de datos sintéticos. No interviene en ninguna respuesta; si se borra la carpeta, la pantalla de Release funciona igual.
+
+**Herramientas de desarrollo declaradas:** parte del código y de las pruebas se escribió con asistencia de IA (Claude) y fue revisado por el equipo. El motor de la solución en ejecución es ICA.
 
 ## 1. Qué hace la aplicación
 
@@ -233,9 +263,11 @@ Si los embeddings fallan, sigue funcionando solo con la búsqueda léxica. Solo 
 |---|---|---|---|
 | `agente_plan` | `generar_plan` | Sí (6 fragmentos) | JSON: `ruta`, `resumen`, `pdi`, `foda`, `competencias_requeridas`, `acciones` |
 | `agente_feedback` | `sugerir_feedback` | No | Sugerencia de ajuste |
+| `agente_commit` | `registrar_commit` | No | JSON: `evidencias` (competencia y resumen) y `respuesta` |
+| `agente_release` | `generar_release` | No | JSON: `autoevaluacion`, `oportunidad`, `frase_tarjeta`, `brief` |
 | `agente_seguimiento` | `seguimiento_diario` / `seguimiento_respuesta` | Sí en respuestas (3 fragmentos) | Mensaje del bot |
 
-**ICA.** El cliente ([`services/ica_client.py`](backend/app/services/ica_client.py)) usa el formato compatible con OpenAI: `POST {ICA_BASE_URL}/chat/completions` con `Authorization: Bearer`, y lee `choices[0].message.content` y `usage` (tokens). Este contrato se tomó de una integración pública con ICA, **no de documentación oficial de IBM**: hay que confirmarlo (ver Pendientes).
+**ICA.** El cliente ([`services/ica_client.py`](backend/app/services/ica_client.py)) usa el formato compatible con OpenAI: `POST {ICA_BASE_URL}/chat/completions` con `Authorization: Bearer`, y lee `choices[0].message.content` y `usage` (tokens). Contrato **verificado el 16/12/2026** con la documentación de ICA (Developer APIs) y una llamada real. Particularidad: aunque se pida `stream: false`, ICA puede devolver en `content` el flujo completo (`data: {…}data: {…}`); el cliente lo une y toma los tokens del último fragmento.
 
 **Proveedor:** si ICA está configurada se usa siempre. Si no y `MODO_DEMO=true`, se usan respuestas simuladas marcadas con «[Modo demo]». Si no, la API responde `503`.
 
@@ -485,9 +517,17 @@ Comandos para **PowerShell en Windows**; se indica el equivalente en macOS/Linux
 
 ### Conectar ICA
 
-1. En `.env`: `ICA_BASE_URL`, `ICA_API_KEY` e `ICA_MODELO` (los entrega IBM), y la tarifa real en `COSTO_ENTRADA_USD_1M` y `COSTO_SALIDA_USD_1M`.
-2. Si el contrato difiere del formato OpenAI, ajusta solo [`services/ica_client.py`](backend/app/services/ica_client.py).
-3. Reinicia el backend. Con ICA configurada, el modo demo deja de usarse.
+1. Generar la clave en ICA: **Settings → API Keys → Generate ICA API Key**. La clave va solo en `.env` (está en `.gitignore`): nunca en el repositorio, en un chat ni en una captura.
+2. En `.env`:
+   ```
+   ICA_BASE_URL=https://api.servicesessentials.ibm.com/v1/chat-models
+   ICA_API_KEY=<tu clave>
+   ICA_MODELO=advantage_assist.advantage-assist
+   MODO_DEMO=false
+   ```
+   La lista de modelos disponibles está en `GET {ICA_BASE_URL}/models`. Tarifa real en `COSTO_ENTRADA_USD_1M` y `COSTO_SALIDA_USD_1M` (hoy provisional).
+3. Si el contrato difiere del formato OpenAI, ajusta solo [`services/ica_client.py`](backend/app/services/ica_client.py).
+4. Reinicia el backend. Con ICA configurada, el modo demo deja de usarse y el Reporte del agente muestra `ica` como proveedor.
 
 ## 11. Conectar SharePoint
 
@@ -533,7 +573,7 @@ cd backend
 pytest
 ```
 
-Cubren: estimador, contraseñas y tokens, cliente de ICA (simulado), cálculo de costos, fusión de rankings del RAG, extracción de los cuatro formatos con los archivos sintéticos, fragmentación, fuente local y **SharePoint con Microsoft Graph simulado**. No necesitan base de datos, ICA ni SharePoint.
+Cubren: estimador, contraseñas y tokens, cliente de ICA (simulado), cálculo de costos, fusión de rankings del RAG, extracción de los cuatro formatos con los archivos sintéticos, fragmentación, fuente local, **SharePoint con Microsoft Graph simulado**, la respuesta en flujo de ICA, las reglas del juego y el recorrido completo de Commit por la API (commit → juego → release → auditoría) en modo demo con SQLite en memoria. No necesitan PostgreSQL, ICA ni SharePoint.
 
 ## 14. Referencia de la API
 

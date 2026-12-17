@@ -21,6 +21,9 @@ EVENTOS = {
     "valorar_respuesta",
     "sincronizar_conocimiento",
     "ver_reporte",
+    "registrar_commit",
+    "ver_juego",
+    "generar_release",
 }
 
 

@@ -6,6 +6,18 @@ Aplicación web piloto que usa agentes de IA para acompañar a cada **Bluetaber*
 
 > **Estado:** piloto en desarrollo (300 colaboradores). Los usuarios de prueba son **sintéticos**. Las piezas provisionales están marcadas con `TODO` y listadas en [Pendientes](#17-pendientes-antes-de-producción).
 
+## App publicada
+
+[![BlueGrow publicado en Railway: pantalla de ingreso](docs/img/app-railway.png)](https://frontend-production-5b3b2231.up.railway.app)
+
+| Servicio en Railway | Enlace |
+|---|---|
+| **Aplicación** | [frontend-production-5b3b2231.up.railway.app](https://frontend-production-5b3b2231.up.railway.app) |
+| API y documentación interactiva | [backend-production-8a4e4379.up.railway.app/docs](https://backend-production-8a4e4379.up.railway.app/docs) |
+| Estado del backend | [/healthz](https://backend-production-8a4e4379.up.railway.app/healthz) |
+
+Solo pueden crear cuenta las matrículas autorizadas; los usuarios de demostración funcionan únicamente en local. Mientras ICA no esté configurada, las respuestas del agente son simuladas y llevan la marca «[Modo demo]». Cómo se publicó: [Despliegue en Railway](#15-despliegue-en-railway).
+
 ## Contenido
 
 0. [BlueGrow: pantallas y gamificación](#0-bluegrow-pantallas-y-gamificación)
@@ -114,32 +126,74 @@ El administrador sincroniza la base de conocimiento, revisa el reporte del agent
 
 ## 3. Arquitectura
 
+### 3.1 Vista lógica
+
 ```mermaid
 flowchart LR
-    U([Bluetaber / Admin<br/>navegador]) --> FE[Frontend<br/>React + nginx :8080]
-    FE -->|JSON + JWT| BE[Backend FastAPI :8000]
-    BE -->|SQL| DB[(PostgreSQL 16<br/>+ pgvector)]
-    BE -->|HTTPS| ICA[ICA de IBM<br/>chat/completions]
-    BE -.->|MODO_DEMO| DEMO[Respuestas simuladas]
-    GD[(Google Drive<br/>PPT · PDF · Excel · Word)] -->|Drive API<br/>solo lectura| ING[Ingesta<br/>extracción · fragmentos · embeddings]
+    U([Bluetaber / Admin<br/>navegador]) --> FE[Frontend<br/>React + nginx]
+    U -->|JSON + JWT| API
+    subgraph BE[Backend FastAPI]
+        API[Routers<br/>auth · plan · seguimiento · commit<br/>logros · feedback · admin]
+        AG[Ejecución auditada<br/>services/agente.py]
+        RAG[Búsqueda híbrida<br/>services/rag.py]
+        ING[Ingesta<br/>extracción · fragmentos · embeddings]
+        API --> AG
+        API --> RAG
+        API -->|Sincronizar ahora| ING
+    end
+    AG -->|HTTPS| ICA[ICA de IBM<br/>chat/completions]
+    AG -.->|MODO_DEMO| DEMO[Respuestas simuladas]
+    GD[(Google Drive<br/>PPT · PDF · Excel · Word)] -->|Drive API<br/>solo lectura| ING
+    API --> DB[(PostgreSQL 16<br/>+ pgvector)]
+    AG -->|auditoría| DB
+    RAG --> DB
     ING --> DB
-    BE --- ING
 ```
+
+### 3.2 Despliegue en Railway
+
+```mermaid
+flowchart LR
+    U([Navegador]) -->|HTTPS| FE
+    U -->|HTTPS + JWT| BE
+    subgraph RW[Proyecto bluegrow en Railway]
+        FE[frontend<br/>nginx :8080<br/>dominio público]
+        BE[backend<br/>FastAPI :8000<br/>dominio público]
+        DB[(db<br/>pgvector pg16 :5432<br/>solo red privada)]
+        VB[/backend-volume<br/>modelo de embeddings/]
+        VD[/db-volume<br/>datos/]
+        BE -->|red privada| DB
+        BE --- VB
+        DB --- VD
+    end
+    BE -->|cuenta de servicio<br/>drive.readonly| GD[(Google Drive)]
+    BE -.->|cuando se configure| ICA[ICA de IBM]
+    DEV([Equipo de desarrollo]) -->|railway up| RW
+    DEV -->|git push| GH[GitHub]
+```
+
+El navegador descarga la aplicación del `frontend` y llama directamente al `backend`, que solo acepta ese origen (CORS). La base no tiene dominio público. En local, Docker Compose levanta los mismos tres servicios con las mismas imágenes.
+
+### 3.3 Componentes
 
 | Componente | Tecnología | Responsabilidad |
 |---|---|---|
-| Frontend | React 18 + Vite, nginx | Pantallas del colaborador y del administrador. |
+| Frontend | React 18 + Vite, nginx | Pantallas del colaborador y del administrador. La URL del backend se incrusta al compilar. |
 | Backend | Python 3.11, FastAPI, SQLAlchemy 2 | API, autenticación, reglas de negocio, ejecución auditada de agentes, reportes. |
 | Ingesta | `pypdf`, `python-docx`, `python-pptx`, `openpyxl`, `fastembed` | Lee Google Drive, extrae texto, fragmenta y calcula embeddings. |
 | Base de datos | PostgreSQL 16 + pgvector | Datos de negocio, vectores del RAG, auditoría y analítica (vistas para BI). |
-| Agentes | ICA de IBM (API compatible con OpenAI) | Generan planes, sugerencias y mensajes de seguimiento. |
+| Migraciones | [`app/migrar.py`](backend/app/migrar.py) | Aplica los scripts de `backend/sql/` al arrancar y autoriza al primer administrador. |
+| Base de conocimiento | Google Drive API | Origen de los documentos; acceso de solo lectura con una cuenta de servicio. |
+| Agentes | ICA de IBM (API compatible con OpenAI) | Generan planes, seguimiento, replanteos y evaluaciones. |
+| Plataforma | Railway (servidor), Docker Compose (local) | Ejecutan los mismos contenedores. |
 
 **Decisiones de diseño**
 
 - **Una sola base de datos.** Negocio, vectores, auditoría y analítica viven en PostgreSQL: un solo respaldo y consultas que cruzan todo (por ejemplo, costo por sesión).
 - **La base de conocimiento no se sube a ICA.** El backend busca los fragmentos y los envía como contexto en cada llamada. Así no se depende de funciones de ICA no documentadas y cada respuesta cita sus fuentes.
 - **Todo pasa por un punto auditado.** Ningún router llama al modelo directamente: usan `services/agente.py`, que mide, calcula el costo y registra cada interacción.
-- **Sin Google ni tareas programadas obligatorias.** El seguimiento y las metas del día se generan al abrir la pantalla; los recordatorios son notificaciones del navegador; la sincronización se lanza con un botón o con un comando que se puede programar con cron.
+- **Base siempre al día.** Los scripts SQL se pueden repetir sin efecto y se aplican en cada arranque: el mismo contenedor sirve para una base nueva y para una existente.
+- **Sin tareas programadas obligatorias.** El seguimiento y las metas del día se generan al abrir la pantalla; los recordatorios son notificaciones del navegador; la sincronización se lanza con un botón o con un comando que se puede programar con cron.
 
 ## 4. Flujo de datos
 
@@ -453,7 +507,7 @@ bluegrow-plan-carrera/
 ├── base_conocimiento_demo/     # Documentos de carrera, competencias y PDI (fuente local del RAG)
 ├── scripts/
 │   └── generar_base_conocimiento_demo.py
-├── backend/
+├── backend/                    # Dockerfile y railway.json
 │   ├── app/
 │   │   ├── main.py, migrar.py, config.py, db.py, models.py, schemas.py, deps.py
 │   │   ├── routers/            # auth, registro, plan, seguimiento, commit, logros, feedback, release, valoraciones, admin
@@ -483,14 +537,14 @@ bluegrow-plan-carrera/
 │   │   ├── 006_plan_seguimiento_logros.sql # Formularios, metas diarias, evaluaciones
 │   │   └── 007_google_drive.sql          # Fuente del RAG: Google Drive
 │   └── tests/
-├── frontend/
+├── frontend/                   # Dockerfile, nginx.conf.template y railway.json
 │   ├── public/marca/           # Mascota, logo y favicon de BlueGrow
 │   └── src/
 │       ├── App.jsx, api.js, styles.css
 │       ├── components/         # ui.jsx (piezas del diseño), Valoracion.jsx
 │       └── pages/              # Acceso, Terminos, MiRepo, Plan, Seguimiento, Logros, Feedback,
 │                               # Colaboradores, Reporte, Conocimiento
-└── docs/                       # DEPENDENCIAS.md y flujo_datos.drawio
+└── docs/                       # DEPENDENCIAS.md, flujo_datos.drawio e img/ (captura de la app)
 ```
 
 ## 10. Instalación y ejecución paso a paso
@@ -675,18 +729,44 @@ Documentación interactiva en http://localhost:8000/docs. Salvo crear cuenta, lo
 
 ## 15. Despliegue en Railway
 
-Tres servicios en un proyecto de [Railway](https://railway.com): `db` (PostgreSQL con pgvector), `backend` y `frontend`. Cada carpeta tiene su `Dockerfile` y su `railway.json`.
+La app está publicada en **[frontend-production-5b3b2231.up.railway.app](https://frontend-production-5b3b2231.up.railway.app)**. El proyecto `bluegrow` de [Railway](https://railway.com) tiene tres servicios: `db`, `backend` y `frontend` (ver [diagrama](#32-despliegue-en-railway)). `backend/` y `frontend/` tienen cada uno su `Dockerfile` y su `railway.json`.
 
-Al arrancar, el backend aplica los scripts de `backend/sql/` ([`app/migrar.py`](backend/app/migrar.py)). **No crea los usuarios de demostración**: sus matrículas están en este repositorio y cualquiera podría registrarse como administrador. El primer administrador se define con `ADMIN_MATRICULA` y `ADMIN_EMAIL`.
+> **No se crean los usuarios de demostración.** Sus matrículas están en este repositorio público y cualquiera podría registrarse como administrador. Deja `DATOS_DEMO=false` en un servidor.
 
-1. **CLI y proyecto** (desde la raíz del repositorio):
+### 15.1 Publicar una versión nueva
+
+Subir a GitHub **no** actualiza Railway. Desde la raíz del repositorio:
+
+```powershell
+railway login                     # solo la primera vez
+railway link                      # solo la primera vez: elegir el proyecto bluegrow
+git push origin main
+railway up ./backend --path-as-root --service backend
+railway up ./frontend --path-as-root --service frontend
+```
+
+Ejecuta solo la línea del servicio que cambió. Cambiar una variable reinicia el servicio con el código ya publicado. Los scripts SQL nuevos se aplican al arrancar el backend.
+
+Para volver a una versión anterior: en Railway, servicio → **Deployments** → menú del despliegue anterior → **Rollback**. Las migraciones de la base no se revierten.
+
+### 15.2 Verificar el despliegue
+
+1. `https://backend-production-8a4e4379.up.railway.app/healthz` responde `"estado":"ok"`.
+2. `railway logs --service backend` muestra `SQL aplicado: …` y `Application startup complete`.
+3. La app abre y permite ingresar. En **Base de conocimiento**, la última sincronización aparece como *Correcta*.
+
+### 15.3 Crear el proyecto desde cero
+
+1. **CLI y proyecto:**
    ```powershell
    npm install -g @railway/cli
    railway login
    railway init --name bluegrow
    ```
-2. **Base de datos:** servicio `db` con la imagen `pgvector/pgvector:pg16`, un volumen en `/var/lib/postgresql/data` y sin dominio público.
-
+2. **Servicio `db`**, con la imagen `pgvector/pgvector:pg16` y sin dominio público:
+   ```powershell
+   railway add --service db --image pgvector/pgvector:pg16
+   ```
    | Variable | Valor |
    |---|---|
    | `POSTGRES_USER`, `POSTGRES_DB` | `bluegrow` |
@@ -694,8 +774,12 @@ Al arrancar, el backend aplica los scripts de `backend/sql/` ([`app/migrar.py`](
    | `PGDATA` | `/var/lib/postgresql/data/pgdata` |
    | `TZ`, `PGTZ` | `America/Lima` |
 
-3. **Backend:** servicio `backend`, con un volumen en `/modelos` (guarda el modelo de embeddings) y dominio público al puerto 8000.
-
+   Agrega un volumen en `/var/lib/postgresql/data`. Sin él, los datos se pierden en cada despliegue.
+3. **Servicio `backend`**, con un volumen en `/modelos` (guarda el modelo de embeddings):
+   ```powershell
+   railway add --service backend
+   railway domain --service backend --port 8000
+   ```
    | Variable | Valor |
    |---|---|
    | `DATABASE_URL` | `postgresql://${{db.POSTGRES_USER}}:${{db.POSTGRES_PASSWORD}}@${{db.RAILWAY_PRIVATE_DOMAIN}}:5432/${{db.POSTGRES_DB}}` |
@@ -703,24 +787,42 @@ Al arrancar, el backend aplica los scripts de `backend/sql/` ([`app/migrar.py`](
    | `SECRET_KEY` | Nueva, de 48 caracteres o más |
    | `CORS_ORIGINS` | `https://${{frontend.RAILWAY_PUBLIC_DOMAIN}}` |
    | `ADMIN_MATRICULA`, `ADMIN_EMAIL`, `ADMIN_NOMBRE` | Primer administrador (matrícula difícil de adivinar) |
-   | `FUENTE_CONOCIMIENTO`, `DRIVE_CARPETA`, `GOOGLE_CREDENCIALES` | Ver [Conectar Google Drive](#11-conectar-google-drive) |
+   | `FUENTE_CONOCIMIENTO` | `drive` |
+   | `DRIVE_CARPETA`, `GOOGLE_CREDENCIALES` | Ver [Conectar Google Drive](#11-conectar-google-drive) |
    | `EMBEDDINGS_CACHE` | `/modelos` |
+   | `DATOS_DEMO` | `false` |
    | `MODO_DEMO` | `true` mientras no haya credenciales de ICA; después `false` con `ICA_*` |
 
-4. **Frontend:** servicio `frontend`, dominio público al puerto 8080, con `PORT=8080` y `VITE_API_URL=https://${{backend.RAILWAY_PUBLIC_DOMAIN}}`. Esta URL se incrusta al compilar: si cambia, vuelve a desplegar.
-5. **Subir el código:**
+4. **Servicio `frontend`:**
    ```powershell
-   railway up ./backend --path-as-root --service backend
-   railway up ./frontend --path-as-root --service frontend
+   railway add --service frontend
+   railway domain --service frontend --port 8080
    ```
-6. **Primer ingreso:** crea enseguida la cuenta del administrador con la matrícula y el correo definidos, acepta los T&C y sincroniza la base de conocimiento.
-7. **Colaboradores:** RR. HH. los autoriza en la base:
-   ```sql
-   INSERT INTO colaboradores_autorizados (matricula, email, nombre, nivel, rol)
-   VALUES ('BT1234', 'nombre@empresa.com', 'Nombre Apellido', 'Consultor', 'colaborador');
-   ```
+   | Variable | Valor |
+   |---|---|
+   | `PORT` | `8080` |
+   | `VITE_API_URL` | `https://${{backend.RAILWAY_PUBLIC_DOMAIN}}` (se incrusta al compilar: si cambia, vuelve a desplegar) |
 
-Antes de usar datos reales: `MODO_DEMO=false`, copias de seguridad del volumen de `db`, sincronización programada (`python -m app.ingesta`) y retención definida para los logs de auditoría.
+5. **Subir el código** con los dos comandos `railway up` de [15.1](#151-publicar-una-versión-nueva).
+6. **Primer ingreso:** en la app, **Crear cuenta** con la matrícula y el correo del administrador. Hazlo enseguida, acepta los T&C y sincroniza la base de conocimiento.
+
+Los volúmenes y las variables se crean en el panel de Railway o con `railway volume` y `railway variable set`. Guarda las claves fuera del repositorio; `.env.railway` está en `.gitignore`.
+
+### 15.4 Autorizar colaboradores
+
+RR. HH. los carga en la base; después cada persona crea su cuenta:
+
+```sql
+INSERT INTO colaboradores_autorizados (matricula, email, nombre, nivel, rol)
+VALUES ('BT1234', 'nombre@empresa.com', 'Nombre Apellido', 'Consultor', 'colaborador');
+```
+
+### 15.5 Antes de usar datos reales
+
+- `MODO_DEMO=false` con las credenciales de ICA, y `DOMINIO_PERMITIDO` con el dominio de la empresa.
+- Carpeta oficial de la empresa en `DRIVE_CARPETA`.
+- Copias de seguridad de `db-volume` y sincronización programada (`python -m app.ingesta`).
+- Retención definida para los logs de auditoría.
 
 ## 16. Solución de problemas
 
@@ -735,6 +837,8 @@ Antes de usar datos reales: `MODO_DEMO=false`, copias de seguridad del volumen d
 | «Drive rechazó la lectura (403)» | Google Drive API sin habilitar u organización que bloquea el acceso | Habilita la API en Google Cloud o consulta a TI |
 | El plan no cita fuentes | Base de conocimiento vacía | Sincroniza desde *Base de conocimiento* |
 | Error de CORS | URL del frontend no permitida | Agrégala a `CORS_ORIGINS` |
+| «Matrícula y correo no autorizados» en Railway | Los usuarios demo no existen en el servidor, o los datos no coinciden | Usa `ADMIN_MATRICULA` y `ADMIN_EMAIL`, o autoriza al colaborador (15.4) |
+| Subí cambios a GitHub y la app no cambió | Railway no está conectado a GitHub | `railway up` del servicio que cambió (15.1) |
 | Cambié un `.sql` y no se aplica | El backend los aplica al arrancar | `docker compose up -d --build backend` |
 | Error `relation "formularios_plan" does not exist` o falta la columna `calificacion` | La base se creó antes de la versión BlueGrow | Reconstruye el backend (`docker compose up -d --build backend`): aplica los scripts al arrancar |
 | No llegan los recordatorios | Permiso de notificaciones denegado o app cerrada | Permite las notificaciones del sitio; con la app cerrada no hay avisos (ver Pendientes) |

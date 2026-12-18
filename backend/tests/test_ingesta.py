@@ -4,8 +4,14 @@ Cada prueba crea sus propios archivos de ejemplo en una carpeta temporal, así n
 de lo que haya en base_conocimiento_demo/ (esa carpeta la actualiza el equipo).
 """
 
-import pytest
+import json
+from urllib.parse import parse_qs
+
 import httpx
+import jwt
+import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
 from docx import Document
 from fpdf import FPDF
 from openpyxl import Workbook
@@ -14,7 +20,7 @@ from pptx import Presentation
 from app.config import Settings
 from app.ingesta.extractores import FormatoNoSoportado, Seccion, extraer
 from app.ingesta.fragmentador import fragmentar
-from app.ingesta.fuentes import ErrorFuente, FuenteLocal, FuenteSharePoint
+from app.ingesta.fuentes import ErrorFuente, FuenteDrive, FuenteLocal, crear_fuente
 
 
 @pytest.fixture
@@ -102,46 +108,102 @@ def test_fuente_local_lista_los_cuatro_formatos(carpeta):
     assert all(len(a.version) == 64 for a in archivos)  # hash SHA-256
 
 
-def test_sharepoint_sin_credenciales_falla_de_forma_explicita():
-    with pytest.raises(ErrorFuente, match="SHAREPOINT_CLIENT_SECRET"):
-        FuenteSharePoint(Settings(sharepoint_tenant_id="t", sharepoint_client_id="c"))
+# --- Google Drive ---
+
+CARPETA_DRIVE = "application/vnd.google-apps.folder"
+CORREO = "bluegrow@proyecto.iam.gserviceaccount.com"
 
 
-def test_sharepoint_lista_y_descarga_con_graph_simulado():
-    """Simula Microsoft Graph: token, sitio, bibliotecas, carpeta con subcarpeta y descarga."""
+@pytest.fixture(scope="module")
+def clave():
+    return rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+
+@pytest.fixture
+def ajustes(clave):
+    pem = clave.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+    ).decode()
+    return Settings(
+        drive_carpeta="https://drive.google.com/drive/folders/raiz?usp=drive_link",
+        google_credenciales=json.dumps({"client_email": CORREO, "private_key": pem}),
+    )
+
+
+def test_drive_sin_configurar_falla_de_forma_explicita():
+    with pytest.raises(ErrorFuente, match="DRIVE_CARPETA"):
+        FuenteDrive(Settings(drive_carpeta="", google_credenciales="{}"))
+    with pytest.raises(ErrorFuente, match="GOOGLE_CREDENCIALES"):
+        FuenteDrive(Settings(drive_carpeta="x", google_credenciales=""))
+
+
+def test_drive_credenciales_invalidas_no_muestran_el_secreto():
+    with pytest.raises(ErrorFuente) as error:
+        FuenteDrive(Settings(drive_carpeta="x", google_credenciales='{"private_key": "SECRETO"}'))
+    assert "SECRETO" not in str(error.value)
+
+
+def test_sharepoint_ya_no_es_una_fuente():
+    with pytest.raises(ErrorFuente, match="drive o local"):
+        crear_fuente(Settings(fuente_conocimiento="sharepoint"))
+
+
+def test_drive_lista_y_descarga_con_api_simulada(ajustes, clave):
+    """Simula Drive: token firmado, paginación, subcarpeta, archivo nativo de Google y descarga."""
 
     def responder(req: httpx.Request) -> httpx.Response:
-        url = str(req.url)
-        if "login.microsoftonline.com" in url:
+        ruta, q = req.url.path, req.url.params
+        if req.url.host == "oauth2.googleapis.com":
+            firma = parse_qs(req.content.decode())["assertion"][0]
+            datos = jwt.decode(firma, clave.public_key(), algorithms=["RS256"], audience=str(req.url))
+            assert datos["iss"] == CORREO and datos["scope"].endswith("drive.readonly")
             return httpx.Response(200, json={"access_token": "tok"})
         assert req.headers["Authorization"] == "Bearer tok"
-        if url.endswith("/sites/contoso.sharepoint.com:/sites/BlueGrow-Demo"):
-            return httpx.Response(200, json={"id": "sitio1"})
-        if url.endswith("/sites/sitio1/drives"):
-            return httpx.Response(200, json={"value": [{"id": "drv", "name": "Documentos"}]})
-        if "/root:/BaseConocimiento/PlanCarrera:/children" in url:
-            return httpx.Response(200, json={"value": [
-                {"id": "f1", "name": "Politica.pdf", "eTag": "e1", "file": {},
-                 "lastModifiedDateTime": "2026-12-01T10:00:00Z", "webUrl": "https://x/Politica.pdf"},
-                {"id": "dir", "name": "Anexos", "folder": {}},
-                {"id": "f2", "name": "imagen.png", "file": {}},
+        assert q["supportsAllDrives"] == "true"
+        if ruta == "/drive/v3/files/raiz":
+            return httpx.Response(200, json={"id": "raiz", "mimeType": CARPETA_DRIVE, "trashed": False})
+        if ruta == "/drive/v3/files" and "'raiz' in parents" in q["q"]:
+            if "pageToken" not in q:
+                return httpx.Response(200, json={"nextPageToken": "p2", "files": [
+                    {"id": "f1", "name": "Politica.pdf", "mimeType": "application/pdf", "md5Checksum": "m1",
+                     "modifiedTime": "2026-12-01T10:00:00.000Z", "webViewLink": "https://x/f1"},
+                    {"id": "dir", "name": "Anexos", "mimeType": CARPETA_DRIVE},
+                ]})
+            return httpx.Response(200, json={"files": [
+                {"id": "f2", "name": "imagen.png", "mimeType": "image/png"},
+                {"id": "f4", "name": "Guía", "mimeType": "application/vnd.google-apps.document",
+                 "modifiedTime": "2026-12-02T10:00:00.000Z"},
             ]})
-        if "/items/dir/children" in url:
-            return httpx.Response(200, json={"value": [
-                {"id": "f3", "name": "Matriz.xlsx", "eTag": "e3", "file": {}},
+        if ruta == "/drive/v3/files" and "'dir' in parents" in q["q"]:
+            return httpx.Response(200, json={"files": [
+                {"id": "f3", "name": "Matriz.xlsx", "mimeType": "application/x", "md5Checksum": "m3"},
             ]})
-        if url.endswith("/items/f1/content"):
+        if ruta == "/drive/v3/files/f1" and q["alt"] == "media":
             return httpx.Response(200, content=b"%PDF-contenido")
+        if ruta == "/drive/v3/files/f4/export" and q["mimeType"].endswith("wordprocessingml.document"):
+            return httpx.Response(200, content=b"docx")
         return httpx.Response(404)
 
-    s = Settings(sharepoint_tenant_id="t", sharepoint_client_id="c", sharepoint_client_secret="s")
-    fuente = FuenteSharePoint(s, transporte=httpx.MockTransport(responder))
-    archivos = fuente.listar()
+    fuente = FuenteDrive(ajustes, transporte=httpx.MockTransport(responder))
+    assert fuente.origen == "https://drive.google.com/drive/folders/raiz"
+    archivos = {a.ruta: a for a in fuente.listar()}
 
-    assert sorted(a.ruta for a in archivos) == [
-        "BaseConocimiento/PlanCarrera/Anexos/Matriz.xlsx",
-        "BaseConocimiento/PlanCarrera/Politica.pdf",
-    ]  # la imagen se ignora y la subcarpeta se recorre
-    pdf = next(a for a in archivos if a.nombre == "Politica.pdf")
-    assert pdf.version == "e1" and pdf.url == "https://x/Politica.pdf"
+    # La imagen se ignora, la subcarpeta se recorre y el documento de Google se exporta a Word
+    assert sorted(archivos) == ["Anexos/Matriz.xlsx", "Guía.docx", "Politica.pdf"]
+    pdf, guia = archivos["Politica.pdf"], archivos["Guía.docx"]
+    assert pdf.version == "m1" and pdf.url == "https://x/f1"
+    assert guia.version == "2026-12-02T10:00:00.000Z"  # sin MD5: cuenta la fecha de cambio
     assert fuente.descargar(pdf) == b"%PDF-contenido"
+    assert fuente.descargar(guia) == b"docx"
+
+
+def test_drive_carpeta_no_compartida_dice_con_quien_compartirla(ajustes):
+    """Debe fallar: una lista vacía haría que la sincronización retirara todos los documentos."""
+
+    def responder(req: httpx.Request) -> httpx.Response:
+        if req.url.host == "oauth2.googleapis.com":
+            return httpx.Response(200, json={"access_token": "tok"})
+        return httpx.Response(404)
+
+    with pytest.raises(ErrorFuente, match=CORREO):
+        FuenteDrive(ajustes, transporte=httpx.MockTransport(responder)).listar()

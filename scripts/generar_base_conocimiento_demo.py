@@ -1,7 +1,7 @@
 """Genera la base de conocimiento SINTÉTICA de BlueGrow (Word, PowerPoint, Excel y PDF).
 
 Todo el contenido es ficticio: no proviene de documentos de la compañía. Sirve para
-probar la ingesta y el RAG. Los archivos se suben a la carpeta de SharePoint de pruebas
+probar la ingesta y el RAG. Los archivos se suben a la carpeta de Google Drive de pruebas
 o se leen desde base_conocimiento_demo/ con FUENTE_CONOCIMIENTO=local.
 
 Uso (desde la raíz del proyecto, con el entorno virtual activado):

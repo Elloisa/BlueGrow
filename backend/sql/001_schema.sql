@@ -169,16 +169,16 @@ CREATE UNIQUE INDEX IF NOT EXISTS un_diario_por_dia
 -- 4. BASE DE CONOCIMIENTO (RAG)
 -- =====================================================================
 
--- Archivo leído desde SharePoint (o carpeta local en desarrollo).
+-- Archivo leído desde Google Drive (o carpeta local en desarrollo).
 CREATE TABLE IF NOT EXISTS documentos_conocimiento (
     id               SERIAL        PRIMARY KEY,
-    fuente           VARCHAR(20)   NOT NULL CHECK (fuente IN ('sharepoint', 'local')),
-    id_externo       VARCHAR(500)  NOT NULL,     -- id del ítem en SharePoint o ruta del archivo
+    fuente           VARCHAR(20)   NOT NULL CHECK (fuente IN ('drive', 'local')),
+    id_externo       VARCHAR(500)  NOT NULL,     -- id del archivo en Drive o ruta local
     nombre           VARCHAR(300)  NOT NULL,
     ruta             VARCHAR(1000) NOT NULL,
     url              VARCHAR(2000),               -- enlace para citar la fuente
     tipo             VARCHAR(10)   NOT NULL,      -- pdf, docx, pptx, xlsx
-    version_origen   VARCHAR(200)  NOT NULL,      -- eTag de SharePoint o hash SHA-256
+    version_origen   VARCHAR(200)  NOT NULL,      -- hash o fecha de cambio
     modificado_en    TIMESTAMP,
     num_fragmentos   INTEGER       NOT NULL DEFAULT 0,
     activo           BOOLEAN       NOT NULL DEFAULT TRUE,

@@ -182,18 +182,18 @@ class EvaluacionAgente(Base):
 
 
 class DocumentoConocimiento(Base):
-    """Archivo de la base de conocimiento (SharePoint o carpeta local)."""
+    """Archivo de la base de conocimiento (Google Drive o carpeta local)."""
 
     __tablename__ = "documentos_conocimiento"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    fuente: Mapped[str] = mapped_column(String(20))  # "sharepoint" o "local"
-    id_externo: Mapped[str] = mapped_column(String(500))  # id del ítem en SharePoint o ruta
+    fuente: Mapped[str] = mapped_column(String(20))  # "drive" o "local"
+    id_externo: Mapped[str] = mapped_column(String(500))  # id del archivo en Drive o ruta
     nombre: Mapped[str] = mapped_column(String(300))
     ruta: Mapped[str] = mapped_column(String(1000))
     url: Mapped[str | None] = mapped_column(String(2000))
     tipo: Mapped[str] = mapped_column(String(10))  # pdf, docx, pptx, xlsx
-    version_origen: Mapped[str] = mapped_column(String(200))  # eTag de SharePoint o hash
+    version_origen: Mapped[str] = mapped_column(String(200))  # hash o fecha de cambio
     modificado_en: Mapped[datetime | None] = mapped_column(DateTime)
     num_fragmentos: Mapped[int] = mapped_column(Integer, default=0)
     activo: Mapped[bool] = mapped_column(Boolean, default=True)

@@ -220,3 +220,19 @@ def test_sin_plan_no_hay_metas_ni_iniciativas(cliente):
         "recordatorios": {"inicio": "09:00", "cierre": "17:30", "ultimo": "20:30"},
     }
     assert api.post("/api/plan/iniciativa", json={"texto": "Algo útil"}).status_code == 409
+
+
+@pytest.mark.parametrize("puntaje", [80, 6, 0, -1])
+def test_feedback_rechaza_puntajes_fuera_de_rango(cliente, puntaje):
+    """Antes llegaba a la base y respondía 500: ahora es un 422 con mensaje y no guarda nada."""
+    api, Sesiones = cliente[0], cliente[1]
+    r = api.post("/api/feedback", json={"puntajes": {"excelencia": 3, "liderazgo": puntaje}})
+    assert r.status_code == 422
+    assert f"El puntaje de Liderazgo debe estar entre 1 y 5 (llegó {puntaje})" in r.json()["detail"][0]["msg"]
+    with Sesiones() as db:
+        assert db.scalars(select(Feedback)).all() == []
+
+
+@pytest.mark.parametrize("puntaje", [1, 5])
+def test_feedback_acepta_los_limites(cliente, puntaje):
+    assert cliente[0].post("/api/feedback", json={"puntajes": {"liderazgo": puntaje}}).status_code == 201

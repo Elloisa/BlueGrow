@@ -24,3 +24,7 @@ frontend/dist/
 # Base de conocimiento: documentos internos de Bluetab, no se versionan
 base_conocimiento_demo/*
 !base_conocimiento_demo/.gitkeep
+
+# Credenciales de Google (cuenta de servicio)
+*credenciales*.json
+*service-account*.json

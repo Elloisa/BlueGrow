@@ -13,7 +13,6 @@ Al registrar feedback (POST /api/feedback):
 import json
 
 from fastapi import APIRouter, Depends
-from pydantic import field_validator
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
@@ -44,18 +43,6 @@ INSTRUCCIONES_REPLANTEO = (
 )
 
 
-class FeedbackJefeIn(FeedbackIn):
-    @field_validator("puntajes")
-    @classmethod
-    def _puntajes_validos(cls, puntajes: dict[str, int]) -> dict[str, int]:
-        for codigo, valor in puntajes.items():
-            if codigo not in DICCIONARIO:
-                raise ValueError(f"Competencia desconocida: {codigo}")
-            if not 1 <= valor <= 5:
-                raise ValueError("Los puntajes van de 1 a 5")
-        return puntajes
-
-
 def _validar_replanteo(texto: str) -> str | None:
     datos = leer_json(texto)
     if datos is None:
@@ -67,7 +54,7 @@ def _validar_replanteo(texto: str) -> str | None:
 
 @router.post("/feedback", response_model=FeedbackOut, status_code=201)
 def registrar_feedback(
-    datos: FeedbackJefeIn,
+    datos: FeedbackIn,
     ctx: Contexto = Depends(contexto_con_tc),
     db: Session = Depends(get_db),
 ) -> FeedbackOut:

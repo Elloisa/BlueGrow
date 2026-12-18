@@ -1,5 +1,5 @@
 // Base de conocimiento (solo administradores): origen configurado, documentos indexados,
-// historial de sincronizaciones y botón para sincronizar con SharePoint o la carpeta local.
+// historial de sincronizaciones y botón para sincronizar con Google Drive o la carpeta local.
 import { useCallback, useEffect, useState } from "react";
 import { llamar } from "../api.js";
 import { Alerta, Bloque, Cargando, Encabezado, Mascota, fechaHora } from "../components/ui.jsx";
@@ -59,7 +59,7 @@ export default function Conocimiento({ token }) {
 
       <Bloque titulo="Origen" className="lav">
         <p>
-          <strong>{cfg.fuente === "sharepoint" ? "SharePoint" : "Carpeta local"}</strong>
+          <strong>{cfg.fuente === "drive" ? "Google Drive" : "Carpeta local"}</strong>
           <br />
           <code>{cfg.origen}</code>
         </p>

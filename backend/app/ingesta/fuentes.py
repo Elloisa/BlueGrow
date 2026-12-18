@@ -1,22 +1,35 @@
-"""Fuentes de la base de conocimiento: carpeta de SharePoint o carpeta local.
+"""Fuentes de la base de conocimiento: carpeta de Google Drive o carpeta local.
 
-SharePoint se lee con Microsoft Graph usando una aplicación registrada en Microsoft
-Entra ID (flujo client credentials) con el permiso de aplicación Sites.Selected, limitado
-al sitio de la base de conocimiento. La aplicación solo lee: nunca escribe en SharePoint.
+Drive se lee con su API REST usando una cuenta de servicio de Google Cloud. La cuenta solo
+ve lo que se comparte con su correo: basta compartirle la carpeta como «Lector». El permiso
+solicitado es drive.readonly: la aplicación nunca escribe en Drive.
 """
 
 import hashlib
+import json
+import re
+import time
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from urllib.parse import quote, urlparse
 
 import httpx
+import jwt
 
 from ..config import Settings
 from .extractores import EXTENSIONES_ANTIGUAS, EXTENSIONES_SOPORTADAS, extension
 
-GRAPH = "https://graph.microsoft.com/v1.0"
+API = "https://www.googleapis.com/drive/v3/files"
+TOKEN_URL = "https://oauth2.googleapis.com/token"
+PERMISO = "https://www.googleapis.com/auth/drive.readonly"
+CARPETA = "application/vnd.google-apps.folder"
+# Los archivos nativos de Google no se descargan: se exportan al formato de Office equivalente
+_OFFICE = "application/vnd.openxmlformats-officedocument"
+EXPORTAR = {
+    "application/vnd.google-apps.document": (".docx", f"{_OFFICE}.wordprocessingml.document"),
+    "application/vnd.google-apps.spreadsheet": (".xlsx", f"{_OFFICE}.spreadsheetml.sheet"),
+    "application/vnd.google-apps.presentation": (".pptx", f"{_OFFICE}.presentationml.presentation"),
+}
 
 
 class ErrorFuente(RuntimeError):
@@ -29,7 +42,7 @@ class ArchivoFuente:
     nombre: str
     ruta: str
     url: str | None
-    version: str  # eTag (SharePoint) o hash SHA-256 (local)
+    version: str  # hash MD5 o fecha de cambio (Drive) o hash SHA-256 (local)
     modificado_en: datetime | None
 
 
@@ -39,7 +52,7 @@ def _relevante(nombre: str) -> bool:
 
 
 class FuenteLocal:
-    """Carpeta del disco. Se usa en desarrollo con los archivos sintéticos."""
+    """Carpeta del disco. Se usa en desarrollo con base_conocimiento_demo/."""
 
     nombre = "local"
 
@@ -74,125 +87,157 @@ class FuenteLocal:
         return (self.carpeta / archivo.ruta).read_bytes()
 
 
-class FuenteSharePoint:
-    """Carpeta de una biblioteca de SharePoint, leída con Microsoft Graph."""
+def id_carpeta(valor: str) -> str:
+    """Acepta el id de la carpeta o el enlace completo copiado de Drive."""
+    m = re.search(r"/folders/([\w-]+)", valor)
+    return m.group(1) if m else valor.strip()
 
-    nombre = "sharepoint"
+
+def leer_credenciales(valor: str) -> dict:
+    """GOOGLE_CREDENCIALES: el JSON de la cuenta de servicio o la ruta del archivo."""
+    if not valor.strip():
+        raise ErrorFuente("Falta GOOGLE_CREDENCIALES (JSON de la cuenta de servicio)")
+    try:
+        contenido = valor if valor.lstrip().startswith("{") else Path(valor).read_text(encoding="utf-8")
+        datos = json.loads(contenido)
+        return {"client_email": datos["client_email"], "private_key": datos["private_key"]}
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        # Sin el detalle original: podría mostrar parte de la clave en pantalla
+        raise ErrorFuente("GOOGLE_CREDENCIALES no es un JSON válido de cuenta de servicio") from exc
+
+
+class FuenteDrive:
+    """Carpeta de Google Drive (Mi unidad o unidad compartida), con sus subcarpetas."""
+
+    nombre = "drive"
 
     def __init__(self, settings: Settings, transporte: httpx.BaseTransport | None = None) -> None:
-        faltantes = [
-            nombre
-            for nombre, valor in {
-                "SHAREPOINT_TENANT_ID": settings.sharepoint_tenant_id,
-                "SHAREPOINT_CLIENT_ID": settings.sharepoint_client_id,
-                "SHAREPOINT_CLIENT_SECRET": settings.sharepoint_client_secret,
-            }.items()
-            if not valor
-        ]
-        if faltantes:
-            raise ErrorFuente(f"Faltan credenciales de SharePoint: {', '.join(faltantes)}")
-        self.s = settings
+        self.carpeta = id_carpeta(settings.drive_carpeta)
+        if not self.carpeta:
+            raise ErrorFuente("Falta DRIVE_CARPETA (id o enlace de la carpeta de Google Drive)")
+        self._credenciales = leer_credenciales(settings.google_credenciales)
         self._cliente = httpx.Client(transport=transporte, timeout=60.0, follow_redirects=True)
         self._token: str | None = None
-        self._drive_id: str | None = None
+        self._exportar: dict[str, str] = {}  # id del archivo nativo -> formato al que se exporta
 
     @property
     def origen(self) -> str:
-        return f"{self.s.sharepoint_sitio.rstrip('/')}/{self.s.sharepoint_biblioteca}/{self.s.sharepoint_carpeta}"
+        return f"https://drive.google.com/drive/folders/{self.carpeta}"
 
     # --- Autenticación y llamadas ---
 
     def _obtener_token(self) -> str:
         if self._token is None:
+            ahora = int(time.time())
+            try:
+                firma = jwt.encode(
+                    {
+                        "iss": self._credenciales["client_email"], "scope": PERMISO,
+                        "aud": TOKEN_URL, "iat": ahora, "exp": ahora + 3600,
+                    },
+                    self._credenciales["private_key"],
+                    algorithm="RS256",
+                )
+            except Exception as exc:
+                raise ErrorFuente("La clave privada de GOOGLE_CREDENCIALES no es válida") from exc
             r = self._cliente.post(
-                f"https://login.microsoftonline.com/{self.s.sharepoint_tenant_id}/oauth2/v2.0/token",
-                data={
-                    "grant_type": "client_credentials",
-                    "client_id": self.s.sharepoint_client_id,
-                    "client_secret": self.s.sharepoint_client_secret,
-                    "scope": "https://graph.microsoft.com/.default",
-                },
+                TOKEN_URL,
+                data={"grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer", "assertion": firma},
             )
             if r.status_code != 200:
-                raise ErrorFuente(f"No se pudo autenticar en Microsoft Entra ID ({r.status_code})")
+                raise ErrorFuente(f"Google rechazó la cuenta de servicio ({r.status_code})")
             self._token = r.json()["access_token"]
         return self._token
 
-    def _get(self, url: str) -> httpx.Response:
-        r = self._cliente.get(url, headers={"Authorization": f"Bearer {self._obtener_token()}"})
+    def _get(self, url: str, **params) -> httpx.Response:
+        r = self._cliente.get(
+            url,
+            params={**params, "supportsAllDrives": "true"},
+            headers={"Authorization": f"Bearer {self._obtener_token()}"},
+        )
         if r.status_code == 404:
-            raise ErrorFuente(f"No se encontró el recurso en SharePoint: {url}")
+            raise ErrorFuente(
+                "Drive no encuentra la carpeta o el archivo. Compártelo como Lector con "
+                + self._credenciales["client_email"]
+            )
         if r.status_code in (401, 403):
-            raise ErrorFuente("Sin permiso para leer el sitio. Revisa el permiso Sites.Selected")
+            try:
+                motivo = r.json()["error"]["message"]
+            except (ValueError, KeyError, TypeError):
+                motivo = "sin detalle"
+            raise ErrorFuente(f"Drive rechazó la lectura ({r.status_code}): {motivo}")
         r.raise_for_status()
         return r
 
-    def _drive(self) -> str:
-        if self._drive_id is None:
-            sitio = urlparse(self.s.sharepoint_sitio)
-            id_sitio = self._get(f"{GRAPH}/sites/{sitio.hostname}:{sitio.path.rstrip('/')}").json()["id"]
-            bibliotecas = self._get(f"{GRAPH}/sites/{id_sitio}/drives").json().get("value", [])
-            buscada = self.s.sharepoint_biblioteca.strip().lower()
-            for drive in bibliotecas:
-                web = (drive.get("webUrl") or "").rstrip("/").lower()
-                if drive.get("name", "").lower() == buscada or web.endswith("/" + quote(buscada)):
-                    self._drive_id = drive["id"]
-                    break
-            else:
-                nombres = ", ".join(d.get("name", "") for d in bibliotecas)
-                raise ErrorFuente(f"No existe la biblioteca '{self.s.sharepoint_biblioteca}'. Disponibles: {nombres}")
-        return self._drive_id
-
-    def _hijos(self, url: str):
-        while url:
-            datos = self._get(url).json()
-            yield from datos.get("value", [])
-            url = datos.get("@odata.nextLink")
+    def _hijos(self, carpeta: str):
+        pagina: dict = {}
+        while True:
+            datos = self._get(
+                API,
+                q=f"'{carpeta}' in parents and trashed = false",
+                fields="nextPageToken,files(id,name,mimeType,md5Checksum,modifiedTime,webViewLink)",
+                pageSize="1000",
+                includeItemsFromAllDrives="true",
+                **pagina,
+            ).json()
+            yield from datos.get("files", [])
+            if not datos.get("nextPageToken"):
+                return
+            pagina = {"pageToken": datos["nextPageToken"]}
 
     # --- Interfaz de fuente ---
 
     def listar(self) -> list[ArchivoFuente]:
-        drive = self._drive()
-        carpeta = self.s.sharepoint_carpeta.strip("/")
-        campos = "$select=id,name,eTag,lastModifiedDateTime,webUrl,file,folder&$top=200"
-        inicio = (
-            f"{GRAPH}/drives/{drive}/root:/{quote(carpeta)}:/children?{campos}"
-            if carpeta
-            else f"{GRAPH}/drives/{drive}/root/children?{campos}"
-        )
+        # Se comprueba primero la carpeta: si no hay acceso, la sincronización debe fallar en
+        # vez de recibir una lista vacía y retirar todos los documentos.
+        raiz = self._get(f"{API}/{self.carpeta}", fields="id,mimeType,trashed").json()
+        if raiz.get("mimeType") != CARPETA or raiz.get("trashed"):
+            raise ErrorFuente("DRIVE_CARPETA no es una carpeta de Drive o está en la papelera")
+
         archivos: list[ArchivoFuente] = []
-        pendientes = [(inicio, carpeta)]
+        pendientes, vistas = [(self.carpeta, "")], {self.carpeta}
         while pendientes:
-            url, ruta_padre = pendientes.pop()
-            for item in self._hijos(url):
-                ruta = f"{ruta_padre}/{item['name']}".strip("/")
-                if "folder" in item:  # recorre subcarpetas
-                    pendientes.append((f"{GRAPH}/drives/{drive}/items/{item['id']}/children?{campos}", ruta))
-                elif "file" in item and _relevante(item["name"]):
-                    modificado = item.get("lastModifiedDateTime")
-                    archivos.append(
-                        ArchivoFuente(
-                            id_externo=item["id"],
-                            nombre=item["name"],
-                            ruta=ruta,
-                            url=item.get("webUrl"),
-                            version=item.get("eTag") or modificado or "",
-                            modificado_en=(
-                                datetime.fromisoformat(modificado.replace("Z", "+00:00")).replace(tzinfo=None)
-                                if modificado
-                                else None
-                            ),
-                        )
+            carpeta, ruta_padre = pendientes.pop()
+            for item in self._hijos(carpeta):
+                nombre, tipo = item["name"], item.get("mimeType", "")
+                if tipo == CARPETA:
+                    if item["id"] not in vistas:
+                        vistas.add(item["id"])
+                        pendientes.append((item["id"], f"{ruta_padre}{nombre}/"))
+                    continue
+                if tipo in EXPORTAR:
+                    sufijo, formato = EXPORTAR[tipo]
+                    self._exportar[item["id"]] = formato
+                    nombre = nombre if extension(nombre) == sufijo else nombre + sufijo
+                if nombre.startswith("~$") or not _relevante(nombre):
+                    continue
+                modificado = item.get("modifiedTime")
+                archivos.append(
+                    ArchivoFuente(
+                        id_externo=item["id"],
+                        nombre=nombre,
+                        ruta=f"{ruta_padre}{nombre}",
+                        url=item.get("webViewLink"),
+                        version=item.get("md5Checksum") or modificado or "",
+                        modificado_en=(
+                            datetime.fromisoformat(modificado.replace("Z", "+00:00")).replace(tzinfo=None)
+                            if modificado
+                            else None
+                        ),
                     )
+                )
         return archivos
 
     def descargar(self, archivo: ArchivoFuente) -> bytes:
-        return self._get(f"{GRAPH}/drives/{self._drive()}/items/{archivo.id_externo}/content").content
+        url = f"{API}/{archivo.id_externo}"
+        if archivo.id_externo in self._exportar:
+            return self._get(f"{url}/export", mimeType=self._exportar[archivo.id_externo]).content
+        return self._get(url, alt="media").content
 
 
 def crear_fuente(settings: Settings):
-    if settings.fuente_conocimiento == "sharepoint":
-        return FuenteSharePoint(settings)
+    if settings.fuente_conocimiento == "drive":
+        return FuenteDrive(settings)
     if settings.fuente_conocimiento == "local":
         return FuenteLocal(settings.carpeta_conocimiento_local)
-    raise ErrorFuente(f"FUENTE_CONOCIMIENTO no válida: {settings.fuente_conocimiento}")
+    raise ErrorFuente(f"FUENTE_CONOCIMIENTO no válida: {settings.fuente_conocimiento} (usa drive o local)")

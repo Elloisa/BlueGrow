@@ -2,7 +2,7 @@
 
 > **Hackathon LATAM GenAI 2026.** *Tu carrera merece control de versiones.* BlueGrow acompaña a cada colaborador desde su PDI hasta su evaluación: arma el plan de carrera con la base de conocimiento oficial, le recuerda cada día qué lograr, registra sus avances e iniciativas, replantea el plan con el feedback del jefe y, a pedido, evalúa sus logros frente a su última calificación. El motor es **ICA**. Ver [BlueGrow: pantallas y gamificación](#0-bluegrow-pantallas-y-gamificación).
 
-Aplicación web piloto que usa agentes de IA para acompañar a cada **Bluetaber** en su desarrollo profesional. El agente propone planes de carrera basados en la **base de conocimiento oficial** (archivos PowerPoint, PDF, Excel y Word en SharePoint), hace seguimiento diario dentro de la web y deja trazabilidad completa para auditoría, KPIs y costos.
+Aplicación web piloto que usa agentes de IA para acompañar a cada **Bluetaber** en su desarrollo profesional. El agente propone planes de carrera basados en la **base de conocimiento oficial** (archivos PowerPoint, PDF, Excel y Word en Google Drive), hace seguimiento diario dentro de la web y deja trazabilidad completa para auditoría, KPIs y costos.
 
 > **Estado:** piloto en desarrollo (300 colaboradores). Los usuarios de prueba son **sintéticos**. Las piezas provisionales están marcadas con `TODO` y listadas en [Pendientes](#17-pendientes-antes-de-producción).
 
@@ -19,11 +19,11 @@ Aplicación web piloto que usa agentes de IA para acompañar a cada **Bluetaber*
 8. [Reporte de seguimiento y KPIs](#8-reporte-de-seguimiento-y-kpis)
 9. [Estructura del repositorio](#9-estructura-del-repositorio)
 10. [Instalación y ejecución paso a paso](#10-instalación-y-ejecución-paso-a-paso)
-11. [Conectar SharePoint](#11-conectar-sharepoint)
+11. [Conectar Google Drive](#11-conectar-google-drive)
 12. [Variables de entorno](#12-variables-de-entorno)
 13. [Pruebas](#13-pruebas)
 14. [Referencia de la API](#14-referencia-de-la-api)
-15. [Despliegue en un servidor](#15-despliegue-en-un-servidor)
+15. [Despliegue en Railway](#15-despliegue-en-railway)
 16. [Solución de problemas](#16-solución-de-problemas)
 17. [Pendientes antes de producción](#17-pendientes-antes-de-producción)
 18. [Seguridad y privacidad](#18-seguridad-y-privacidad)
@@ -69,7 +69,7 @@ El frontend sigue el diseño de `Commit-aterrizaje.html`: tipografías Bricolage
 2. Cargar su semestre de ejemplo (14 commits, 23 evidencias, racha 5): `docker compose exec backend python -m app.demo_semestre valeria.demo@ejemplo.com` (o, en local, desde `backend/`: `python -m app.demo_semestre valeria.demo@ejemplo.com`). Las fechas son relativas al día en que se ejecuta; con `--forzar` se vuelve a cargar.
 3. Recorrido: **Mi repo** → **Plan de carrera** (completar PDI y FODA, generar el plan) → **Commit y seguimiento** (marcar las metas del día, registrar una iniciativa) → **Feedback** (registrar calificación y comentarios: el plan se replantea) → **Mis logros** (*Generar evaluación*) → con el usuario admin, **Colaboradores** y **Reporte del agente**.
 
-Si la base ya existía, aplicar a mano los scripts que falten en orden: `004_commit.sql`, `005_demo_commit.sql` y `006_plan_seguimiento_logros.sql` (ver [Solución de problemas](#16-solución-de-problemas)).
+Si la base ya existía, el backend aplica al arrancar los scripts que falten. Los de usuarios demo solo se aplican con `DATOS_DEMO=true`.
 
 **Release:** el endpoint `POST /api/release` (borrador de autoevaluación) sigue disponible en la API, pero ya no tiene pestaña. La imagen opcional `frontend/public/ciudad/` tampoco se muestra.
 
@@ -87,7 +87,7 @@ Si la base ya existía, aplicar a mano los scripts que falten en orden: `004_com
 | **Feedback** | Calificación y comentarios del jefe; el agente replantea acciones y cronograma con esos comentarios. |
 | **Colaboradores** *(admin)* | Avance, posiciones, última calificación y logros con palabras clave de cada usuario. |
 | **Valoración de respuestas** | Cada respuesta del agente tiene botones «¿Te sirvió? Sí / No». Es la señal principal para mejorar el agente. |
-| **Base de conocimiento** *(admin)* | Sincroniza los archivos de SharePoint: extrae el texto, lo divide en fragmentos, calcula embeddings y los indexa. |
+| **Base de conocimiento** *(admin)* | Sincroniza los archivos de Google Drive: extrae el texto, lo divide en fragmentos, calcula embeddings y los indexa. |
 | **Reporte del agente** *(admin)* | KPIs del agente, KPIs de uso, costo por sesión de cada usuario y exportación a CSV. |
 | **Auditoría** | Cada llamada al agente queda registrada en la base de datos (prompt, respuesta, fuentes, tokens, costo, latencia, estado) y no se puede modificar ni borrar. |
 
@@ -121,7 +121,7 @@ flowchart LR
     BE -->|SQL| DB[(PostgreSQL 16<br/>+ pgvector)]
     BE -->|HTTPS| ICA[ICA de IBM<br/>chat/completions]
     BE -.->|MODO_DEMO| DEMO[Respuestas simuladas]
-    SP[(SharePoint<br/>PPT · PDF · Excel · Word)] -->|Microsoft Graph<br/>solo lectura| ING[Ingesta<br/>extracción · fragmentos · embeddings]
+    GD[(Google Drive<br/>PPT · PDF · Excel · Word)] -->|Drive API<br/>solo lectura| ING[Ingesta<br/>extracción · fragmentos · embeddings]
     ING --> DB
     BE --- ING
 ```
@@ -130,7 +130,7 @@ flowchart LR
 |---|---|---|
 | Frontend | React 18 + Vite, nginx | Pantallas del colaborador y del administrador. |
 | Backend | Python 3.11, FastAPI, SQLAlchemy 2 | API, autenticación, reglas de negocio, ejecución auditada de agentes, reportes. |
-| Ingesta | `pypdf`, `python-docx`, `python-pptx`, `openpyxl`, `fastembed` | Lee SharePoint, extrae texto, fragmenta y calcula embeddings. |
+| Ingesta | `pypdf`, `python-docx`, `python-pptx`, `openpyxl`, `fastembed` | Lee Google Drive, extrae texto, fragmenta y calcula embeddings. |
 | Base de datos | PostgreSQL 16 + pgvector | Datos de negocio, vectores del RAG, auditoría y analítica (vistas para BI). |
 | Agentes | ICA de IBM (API compatible con OpenAI) | Generan planes, sugerencias y mensajes de seguimiento. |
 
@@ -149,17 +149,17 @@ flowchart LR
 sequenceDiagram
     actor A as Admin
     participant BE as Backend
-    participant SP as SharePoint (Graph)
+    participant GD as Google Drive
     participant DB as PostgreSQL
     A->>BE: POST /api/admin/conocimiento/sincronizar
-    BE->>SP: token (Entra ID) + listar carpeta y subcarpetas
-    SP-->>BE: archivos con eTag
+    BE->>GD: token (cuenta de servicio) + listar carpeta y subcarpetas
+    GD-->>BE: archivos con hash o fecha de cambio
     loop cada archivo nuevo o modificado
-        BE->>SP: descargar contenido
+        BE->>GD: descargar contenido
         BE->>BE: extraer texto por sección → fragmentar → embeddings
         BE->>DB: documentos_conocimiento + fragmentos_rag (vector + tsvector)
     end
-    BE->>DB: desactivar archivos borrados de SharePoint
+    BE->>DB: desactivar archivos borrados de Google Drive
     BE->>DB: sincronizaciones_conocimiento (resumen)
 ```
 
@@ -201,13 +201,12 @@ El diagrama editable está en [`docs/flujo_datos.drawio`](docs/flujo_datos.drawi
 
 ### 5.1 De dónde sale la información
 
-Los documentos oficiales (PowerPoint, PDF, Excel y Word) se descargan del site de origen y se **suben a una carpeta de SharePoint**. El backend lee esa carpeta con Microsoft Graph, en modo solo lectura.
+Los documentos oficiales (PowerPoint, PDF, Excel, Word y archivos nativos de Google) están en una **carpeta de Google Drive** de la empresa. El backend la lee con la API de Drive, en modo solo lectura.
 
 | Entorno | Fuente | Configuración |
 |---|---|---|
 | Desarrollo (por defecto) | Carpeta local [`base_conocimiento_demo/`](base_conocimiento_demo/) | `FUENTE_CONOCIMIENTO=local` |
-| Pruebas con SharePoint | Ruta de prueba `https://contoso.sharepoint.com/sites/BlueGrow-Demo` → biblioteca `Documentos` → carpeta `BaseConocimiento/PlanCarrera` | `FUENTE_CONOCIMIENTO=sharepoint` |
-| Producción | Ruta oficial (reemplaza la de prueba en `.env`) | `SHAREPOINT_SITIO`, `SHAREPOINT_BIBLIOTECA`, `SHAREPOINT_CARPETA` |
+| Servidor (Railway) | Carpeta de Google Drive compartida con la cuenta de servicio | `FUENTE_CONOCIMIENTO=drive`, `DRIVE_CARPETA`, `GOOGLE_CREDENCIALES` |
 
 La carpeta local contiene los documentos de referencia de carrera. **No se versionan** (están en `.gitignore`): cada persona los copia a `base_conocimiento_demo/` desde la fuente oficial antes de sincronizar.
 
@@ -278,7 +277,7 @@ En **PostgreSQL con la extensión pgvector**, en la misma base de la aplicación
 |---|---|---|---|
 | `fragmentos_rag` | `embedding vector(384)` | HNSW con distancia coseno | Búsqueda semántica |
 | `fragmentos_rag` | `busqueda tsvector` (generada en español) | GIN | Búsqueda por palabras |
-| `documentos_conocimiento` | metadatos (nombre, ruta, URL de SharePoint, eTag, estado) | — | Citas y sincronización incremental |
+| `documentos_conocimiento` | metadatos (nombre, ruta, enlace de Drive, versión, estado) | — | Citas y sincronización incremental |
 
 Se descartó una base vectorial separada (Pinecone, Milvus, etc.) porque el volumen del piloto es pequeño y así se mantienen un solo respaldo, transacciones y consultas cruzadas con la auditoría.
 
@@ -293,7 +292,7 @@ Si los embeddings fallan, sigue funcionando solo con la búsqueda léxica. Solo 
 
 ### 5.7 Sincronización
 
-- **Incremental:** compara el eTag de SharePoint (o el hash SHA-256 en local) y solo procesa archivos nuevos o modificados. Los borrados en SharePoint se desactivan, igual que los documentos de otra fuente (solo una fuente alimenta el RAG a la vez).
+- **Incremental:** compara el hash MD5 de Drive (o la fecha de cambio en archivos nativos de Google; en local, el hash SHA-256) y solo procesa archivos nuevos o modificados. Los borrados en Google Drive se desactivan, igual que los documentos de otra fuente (solo una fuente alimenta el RAG a la vez).
 - **Cómo lanzarla:** botón «Sincronizar ahora» en *Base de conocimiento* (admin), o `python -m app.ingesta` (programable con cron).
 - **Trazabilidad:** cada ejecución queda en `sincronizaciones_conocimiento`, y cada archivo con error muestra el motivo en pantalla.
 
@@ -401,7 +400,7 @@ Tablas de negocio de BlueGrow ([`sql/006_plan_seguimiento_logros.sql`](backend/s
 
 1. **Respuestas mal valoradas:** filtrar `v_dataset_mejora_agente` por `util = false` y revisar prompt, fragmentos y respuesta.
 2. **Comparar versiones de prompts:** agrupar por `version_prompt` la tasa de éxito, la valoración positiva y el costo.
-3. **Huecos en la base de conocimiento:** respuestas con `num_fragmentos = 0` o mal valoradas sobre un tema indican documentos que faltan en SharePoint.
+3. **Huecos en la base de conocimiento:** respuestas con `num_fragmentos = 0` o mal valoradas sobre un tema indican documentos que faltan en Google Drive.
 4. **Conjunto de evaluación:** las interacciones bien valoradas sirven como casos de prueba de regresión al cambiar modelo o prompts.
 5. **Costo:** identificar operaciones o usuarios con más tokens y ajustar el contexto enviado.
 
@@ -456,7 +455,7 @@ bluegrow-plan-carrera/
 │   └── generar_base_conocimiento_demo.py
 ├── backend/
 │   ├── app/
-│   │   ├── main.py, config.py, db.py, models.py, schemas.py, deps.py
+│   │   ├── main.py, migrar.py, config.py, db.py, models.py, schemas.py, deps.py
 │   │   ├── routers/            # auth, registro, plan, seguimiento, commit, logros, feedback, release, valoraciones, admin
 │   │   ├── services/
 │   │   │   ├── agente.py       # Ejecución auditada de agentes (tokens, costo, latencia)
@@ -471,7 +470,7 @@ bluegrow-plan-carrera/
 │   │   │   ├── juego.py        # XP, racha y competencias completas
 │   │   │   └── auth.py, estimador.py, reloj.py
 │   │   └── ingesta/
-│   │       ├── fuentes.py      # SharePoint (Microsoft Graph) y carpeta local
+│   │       ├── fuentes.py      # Google Drive y carpeta local
 │   │       ├── extractores.py  # PDF, Word, PowerPoint, Excel
 │   │       ├── fragmentador.py # División en fragmentos
 │   │       ├── sincronizador.py
@@ -481,7 +480,8 @@ bluegrow-plan-carrera/
 │   │   ├── 002_vistas_analitica.sql# Vistas para reporte y BI
 │   │   ├── 003_datos_demo.sql      # Usuarios sintéticos (incluye un admin)
 │   │   ├── 004_commit.sql, 005_demo_commit.sql
-│   │   └── 006_plan_seguimiento_logros.sql # Formularios, metas diarias, evaluaciones
+│   │   ├── 006_plan_seguimiento_logros.sql # Formularios, metas diarias, evaluaciones
+│   │   └── 007_google_drive.sql          # Fuente del RAG: Google Drive
 │   └── tests/
 ├── frontend/
 │   ├── public/marca/           # Mascota, logo y favicon de BlueGrow
@@ -510,7 +510,7 @@ Comandos para **PowerShell en Windows**; se indica el equivalente en macOS/Linux
    Copy-Item .env.example .env
    python -c "import secrets; print(secrets.token_urlsafe(48))"
    ```
-   Pega el resultado en `SECRET_KEY=`. Deja `MODO_DEMO=true` y `FUENTE_CONOCIMIENTO=local` si no tienes credenciales de ICA ni de SharePoint.
+   Pega el resultado en `SECRET_KEY=`. Deja `MODO_DEMO=true` y `FUENTE_CONOCIMIENTO=local` si no tienes credenciales de ICA ni de Google Drive.
 3. **Levantar los servicios:**
    ```powershell
    docker compose up --build
@@ -589,26 +589,25 @@ Comandos para **PowerShell en Windows**; se indica el equivalente en macOS/Linux
 3. Si el contrato difiere del formato OpenAI, ajusta solo [`services/ica_client.py`](backend/app/services/ica_client.py).
 4. Reinicia el backend. Con ICA configurada, el modo demo deja de usarse y el Reporte del agente muestra `ica` como proveedor.
 
-## 11. Conectar SharePoint
+## 11. Conectar Google Drive
 
-1. **Crear la carpeta y subir los archivos.** Para probar, usa la ruta de prueba (ver 5.1) y sube los archivos de `base_conocimiento_demo/`. **No subas archivos propios de la compañía en el piloto.**
-2. **Registrar una aplicación en Microsoft Entra ID** (lo hace TI):
-   - Permiso de aplicación de Microsoft Graph: **`Sites.Selected`** (con consentimiento de administrador).
-   - Crear un secreto de cliente.
-   - Otorgar a la aplicación permiso de **lectura** solo sobre el sitio de la base de conocimiento (`POST /sites/{site-id}/permissions` con rol `read`).
+El backend lee la carpeta con una **cuenta de servicio** de Google Cloud, en modo solo lectura (`drive.readonly`). La cuenta solo ve lo que se comparte con ella.
+
+1. **Crear la cuenta de servicio** (en [Google Cloud Console](https://console.cloud.google.com/), con un proyecto de la empresa):
+   - *APIs y servicios → Biblioteca* → habilitar **Google Drive API**.
+   - *IAM y administración → Cuentas de servicio* → crear una (por ejemplo, `bluegrow-drive`). No necesita roles del proyecto.
+   - En la cuenta: *Claves → Agregar clave → JSON*. Se descarga un archivo: es un **secreto**, no lo subas al repositorio ni lo envíes por chat. Si la organización bloquea la creación de claves, la habilita TI.
+2. **Compartir la carpeta** de Drive con el correo de la cuenta (`...@<proyecto>.iam.gserviceaccount.com`) como **Lector**. Si Google Workspace no permite compartir fuera del dominio, TI debe autorizar ese correo o agregarlo a la unidad compartida.
 3. **Completar `.env`:**
    ```ini
-   FUENTE_CONOCIMIENTO=sharepoint
-   SHAREPOINT_TENANT_ID=<id del tenant>
-   SHAREPOINT_CLIENT_ID=<id de la aplicación>
-   SHAREPOINT_CLIENT_SECRET=<secreto>
-   SHAREPOINT_SITIO=https://<empresa>.sharepoint.com/sites/<sitio>
-   SHAREPOINT_BIBLIOTECA=Documentos
-   SHAREPOINT_CARPETA=BaseConocimiento/PlanCarrera
+   FUENTE_CONOCIMIENTO=drive
+   DRIVE_CARPETA=<id o enlace de la carpeta>
+   GOOGLE_CREDENCIALES=<ruta del archivo JSON, o su contenido en una sola línea>
    ```
-   `SHAREPOINT_BIBLIOTECA` es el nombre de la biblioteca tal como aparece en SharePoint (en tenants en inglés suele ser `Documents` o `Shared Documents`). Se leen también las subcarpetas.
-4. **Reiniciar el backend y sincronizar** desde *Base de conocimiento*. Si falla, el historial de sincronizaciones muestra el motivo (credenciales, permiso o ruta).
-5. **Para pasar a la ruta oficial**, cambia solo `SHAREPOINT_SITIO`, `SHAREPOINT_BIBLIOTECA` y `SHAREPOINT_CARPETA` y vuelve a sincronizar. Los documentos que ya no estén en la ruta configurada, y los de la carpeta local, se desactivan y sus fragmentos se borran: solo una fuente alimenta el RAG a la vez.
+   Con Docker, pega el **contenido** en una sola línea: el contenedor no ve los archivos de tu equipo.
+4. **Reiniciar el backend y sincronizar** desde *Base de conocimiento*. Si falla, el historial muestra el motivo y los documentos ya indexados se conservan.
+
+Se leen las subcarpetas. Los documentos, hojas y presentaciones nativos de Google se exportan a Word, Excel y PowerPoint (límite de Google: 10 MB por exportación). Los accesos directos se ignoran. Los documentos que salgan de la carpeta, y los de la carpeta local, se retiran del RAG: solo una fuente lo alimenta a la vez.
 
 ## 12. Variables de entorno
 
@@ -617,11 +616,12 @@ Plantilla completa y comentada: [`.env.example`](.env.example). **Nunca subas `.
 | Grupo | Variables | Notas |
 |---|---|---|
 | Base de datos | `DATABASE_URL` | Docker Compose la reemplaza por la del contenedor |
+| Primer arranque | `ADMIN_MATRICULA`, `ADMIN_EMAIL`, `ADMIN_NOMBRE`, `DATOS_DEMO` | `DATOS_DEMO=false` en un servidor |
 | Sesiones | `SECRET_KEY` (obligatoria, ≥ 32 caracteres), `DURACION_SESION_HORAS`, `DOMINIO_PERMITIDO` | |
 | ICA | `ICA_BASE_URL`, `ICA_API_KEY`, `ICA_MODELO`, `ICA_RUTA_CHAT`, `ICA_TEMPERATURA`, `ICA_MAX_TOKENS` | Obligatorias en producción |
 | Costos | `COSTO_ENTRADA_USD_1M`, `COSTO_SALIDA_USD_1M` | Tarifa provisional |
 | Modo demo | `MODO_DEMO` | `false` en producción |
-| Base de conocimiento | `FUENTE_CONOCIMIENTO`, `CARPETA_CONOCIMIENTO_LOCAL`, `SHAREPOINT_*` | Ver secciones 5 y 11 |
+| Base de conocimiento | `FUENTE_CONOCIMIENTO`, `CARPETA_CONOCIMIENTO_LOCAL`, `DRIVE_CARPETA`, `GOOGLE_CREDENCIALES` | Ver secciones 5 y 11 |
 | Fragmentos | `FRAGMENTO_TAMANO`, `FRAGMENTO_SOLAPE` | 1000 / 150 caracteres |
 | Embeddings | `EMBEDDINGS_PROVEEDOR`, `EMBEDDINGS_MODELO`, `EMBEDDINGS_DIMENSION`, `EMBEDDINGS_CACHE` | La dimensión debe coincidir con `vector(384)` |
 | Recordatorios | `RECORDATORIO_INICIO`, `RECORDATORIO_CIERRE`, `RECORDATORIO_ULTIMO` | `09:00`, `17:30`, `20:30` (hora local, formato HH:MM) |
@@ -634,7 +634,7 @@ cd backend
 pytest
 ```
 
-Cubren: estimador, contraseñas y tokens, cliente de ICA (simulado), cálculo de costos, fusión de rankings del RAG, extracción de los cuatro formatos con archivos que genera la propia prueba, fragmentación, fuente local, **SharePoint con Microsoft Graph simulado**, la respuesta en flujo de ICA, las reglas del juego, el cronograma y las metas diarias, la línea de tiempo y la comparación de evaluaciones, el recorrido de Commit (commit → juego → release) y el recorrido completo de BlueGrow por la API (formulario → plan → metas → iniciativa → feedback con replanteo → logros y evaluación → reporte de colaboradores → auditoría) en modo demo con SQLite en memoria. No necesitan PostgreSQL, ICA ni SharePoint.
+Cubren: estimador, contraseñas y tokens, cliente de ICA (simulado), cálculo de costos, fusión de rankings del RAG, extracción de los cuatro formatos con archivos que genera la propia prueba, fragmentación, fuente local, **Google Drive con la API simulada**, los límites de los puntajes de feedback, la respuesta en flujo de ICA, las reglas del juego, el cronograma y las metas diarias, la línea de tiempo y la comparación de evaluaciones, el recorrido de Commit (commit → juego → release) y el recorrido completo de BlueGrow por la API (formulario → plan → metas → iniciativa → feedback con replanteo → logros y evaluación → reporte de colaboradores → auditoría) en modo demo con SQLite en memoria. No necesitan PostgreSQL, ICA ni Google Drive.
 
 ## 14. Referencia de la API
 
@@ -673,19 +673,54 @@ Documentación interactiva en http://localhost:8000/docs. Salvo crear cuenta, lo
 | POST | `/api/admin/conocimiento/sincronizar` | Admin | Sincroniza la base de conocimiento |
 | GET | `/healthz` | Público | Estado del servicio |
 
-## 15. Despliegue en un servidor
+## 15. Despliegue en Railway
 
-1. `.env` de producción: `MODO_DEMO=false`, credenciales de ICA y SharePoint, `SECRET_KEY` nueva, `CORS_ORIGINS` y `DOMINIO_PERMITIDO`.
-2. En `docker-compose.yml`: URL pública del backend en `VITE_API_URL`, contraseña de PostgreSQL nueva y quitar la publicación del puerto `5432`.
-3. Borrar `backend/sql/003_datos_demo.sql` antes del primer arranque y cargar a los colaboradores reales y sus roles:
+Tres servicios en un proyecto de [Railway](https://railway.com): `db` (PostgreSQL con pgvector), `backend` y `frontend`. Cada carpeta tiene su `Dockerfile` y su `railway.json`.
+
+Al arrancar, el backend aplica los scripts de `backend/sql/` ([`app/migrar.py`](backend/app/migrar.py)). **No crea los usuarios de demostración**: sus matrículas están en este repositorio y cualquiera podría registrarse como administrador. El primer administrador se define con `ADMIN_MATRICULA` y `ADMIN_EMAIL`.
+
+1. **CLI y proyecto** (desde la raíz del repositorio):
+   ```powershell
+   npm install -g @railway/cli
+   railway login
+   railway init --name bluegrow
+   ```
+2. **Base de datos:** servicio `db` con la imagen `pgvector/pgvector:pg16`, un volumen en `/var/lib/postgresql/data` y sin dominio público.
+
+   | Variable | Valor |
+   |---|---|
+   | `POSTGRES_USER`, `POSTGRES_DB` | `bluegrow` |
+   | `POSTGRES_PASSWORD` | Aleatoria, sin caracteres especiales |
+   | `PGDATA` | `/var/lib/postgresql/data/pgdata` |
+   | `TZ`, `PGTZ` | `America/Lima` |
+
+3. **Backend:** servicio `backend`, con un volumen en `/modelos` (guarda el modelo de embeddings) y dominio público al puerto 8000.
+
+   | Variable | Valor |
+   |---|---|
+   | `DATABASE_URL` | `postgresql://${{db.POSTGRES_USER}}:${{db.POSTGRES_PASSWORD}}@${{db.RAILWAY_PRIVATE_DOMAIN}}:5432/${{db.POSTGRES_DB}}` |
+   | `PORT` | `8000` |
+   | `SECRET_KEY` | Nueva, de 48 caracteres o más |
+   | `CORS_ORIGINS` | `https://${{frontend.RAILWAY_PUBLIC_DOMAIN}}` |
+   | `ADMIN_MATRICULA`, `ADMIN_EMAIL`, `ADMIN_NOMBRE` | Primer administrador (matrícula difícil de adivinar) |
+   | `FUENTE_CONOCIMIENTO`, `DRIVE_CARPETA`, `GOOGLE_CREDENCIALES` | Ver [Conectar Google Drive](#11-conectar-google-drive) |
+   | `EMBEDDINGS_CACHE` | `/modelos` |
+   | `MODO_DEMO` | `true` mientras no haya credenciales de ICA; después `false` con `ICA_*` |
+
+4. **Frontend:** servicio `frontend`, dominio público al puerto 8080, con `PORT=8080` y `VITE_API_URL=https://${{backend.RAILWAY_PUBLIC_DOMAIN}}`. Esta URL se incrusta al compilar: si cambia, vuelve a desplegar.
+5. **Subir el código:**
+   ```powershell
+   railway up ./backend --path-as-root --service backend
+   railway up ./frontend --path-as-root --service frontend
+   ```
+6. **Primer ingreso:** crea enseguida la cuenta del administrador con la matrícula y el correo definidos, acepta los T&C y sincroniza la base de conocimiento.
+7. **Colaboradores:** RR. HH. los autoriza en la base:
    ```sql
    INSERT INTO colaboradores_autorizados (matricula, email, nombre, nivel, rol)
    VALUES ('BT1234', 'nombre@empresa.com', 'Nombre Apellido', 'Consultor', 'colaborador');
    ```
-   (conexión: `docker compose exec db psql -U bluegrow -d bluegrow`)
-4. `docker compose up --build -d`, con un proxy **HTTPS** delante (nginx o Caddy).
-5. Programar la sincronización (por ejemplo, cada noche): `docker compose exec backend python -m app.ingesta`.
-6. Copias de seguridad de la base con `pg_dump`. Definir la retención de los logs de auditoría.
+
+Antes de usar datos reales: `MODO_DEMO=false`, copias de seguridad del volumen de `db`, sincronización programada (`python -m app.ingesta`) y retención definida para los logs de auditoría.
 
 ## 16. Solución de problemas
 
@@ -696,22 +731,21 @@ Documentación interactiva en http://localhost:8000/docs. Salvo crear cuenta, lo
 | La sincronización tarda o falla la primera vez | Descarga del modelo de embeddings | Revisa la conexión a internet; el RAG sigue funcionando con búsqueda léxica si falla |
 | Archivo con «Formato antiguo .ppt» | `.doc`, `.ppt` o `.xls` | Guárdalo como `.docx`, `.pptx` o `.xlsx` y vuelve a sincronizar |
 | Archivo con «no contiene texto extraíble» | PDF escaneado | Usa un PDF con texto o incorpora OCR (Docling) |
-| «Sin permiso para leer el sitio» | Falta el permiso `Sites.Selected` sobre el sitio | Pide a TI otorgar lectura sobre el sitio |
-| «No existe la biblioteca …» | Nombre de biblioteca distinto | Usa uno de los nombres que muestra el mensaje |
+| «Drive no encuentra la carpeta» | No está compartida con la cuenta de servicio | Compártela como Lector con el correo que muestra el mensaje |
+| «Drive rechazó la lectura (403)» | Google Drive API sin habilitar u organización que bloquea el acceso | Habilita la API en Google Cloud o consulta a TI |
 | El plan no cita fuentes | Base de conocimiento vacía | Sincroniza desde *Base de conocimiento* |
 | Error de CORS | URL del frontend no permitida | Agrégala a `CORS_ORIGINS` |
-| Cambié un `.sql` y no se aplica | Solo corren al crear la base | `docker compose down -v` (borra los datos) |
-| Error `relation "formularios_plan" does not exist` o falta la columna `calificacion` | La base se creó antes de la versión BlueGrow | `Get-Content backend\sql\006_plan_seguimiento_logros.sql \| docker compose exec -T db psql -U bluegrow -d bluegrow` |
+| Cambié un `.sql` y no se aplica | El backend los aplica al arrancar | `docker compose up -d --build backend` |
+| Error `relation "formularios_plan" does not exist` o falta la columna `calificacion` | La base se creó antes de la versión BlueGrow | Reconstruye el backend (`docker compose up -d --build backend`): aplica los scripts al arrancar |
 | No llegan los recordatorios | Permiso de notificaciones denegado o app cerrada | Permite las notificaciones del sitio; con la app cerrada no hay avisos (ver Pendientes) |
 
 ## 17. Pendientes antes de producción
 
 - [ ] **ICA:** confirmar con IBM URL base, modelo, contrato de `chat/completions`, endpoint de embeddings, límites y **tarifa** (reemplazar la provisional).
-- [ ] **SharePoint:** registrar la aplicación en Entra ID con `Sites.Selected`, definir la ruta oficial y reemplazar la de prueba.
+- [ ] **Google Drive:** crear la cuenta de servicio y compartirle la carpeta oficial como Lector.
 - [ ] **Base de conocimiento:** confirmar que los documentos oficiales tienen texto (no escaneados) y formatos modernos; si no, incorporar Docling.
 - [ ] **Agentes:** validar con RR. HH. las instrucciones de los agentes (plan, seguimiento, feedback, evaluación, commit) y el umbral de avance (0,25).
 - [ ] **Recordatorios fuera de la app:** hoy son notificaciones del navegador con la app abierta; para correo o Teams se necesita un planificador en el backend.
-- [ ] **Base de conocimiento en el repositorio:** confirmar que los documentos de `base_conocimiento_demo/` pueden publicarse; si el repositorio es público, sacarlos y usar SharePoint.
 - [ ] **Legal:** texto de T&C, base legal, inscripción del banco de datos ante la ANPD (Ley 29733), **retención de los logs de auditoría** y procedimiento de cancelación.
 - [ ] **Evaluación:** validar la fórmula y los umbrales A/B/C del estimado.
 - [ ] **Seguridad:** recuperación de contraseña, límite de intentos de login, HTTPS y copias de seguridad.
@@ -722,7 +756,7 @@ Documentación interactiva en http://localhost:8000/docs. Salvo crear cuenta, lo
 - Tokens JWT de 8 horas ligados a una sesión; el logout invalida el token.
 - Roles: las pantallas y endpoints de administración exigen `rol = admin`.
 - Cada colaborador solo ve y valora sus propias respuestas.
-- SharePoint se lee con permiso mínimo (`Sites.Selected`, solo lectura de un sitio).
+- Google Drive se lee con permiso mínimo (`drive.readonly`, solo lo compartido con la cuenta de servicio).
 - Los embeddings se calculan localmente: el texto de la base no sale de la infraestructura para indexarse.
 - Logs de auditoría inmutables (trigger) y vista de análisis sin nombre ni correo.
 - Las respuestas del agente se muestran como texto plano (nunca como HTML).

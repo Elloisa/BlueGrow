@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from ..config import get_settings
 from ..db import get_db
 from ..deps import Contexto, contexto_admin
+from ..ingesta.fuentes import id_carpeta
 from ..ingesta.sincronizador import sincronizar
 from ..models import (
     ColaboradorAutorizado, CompromisoDiario, DocumentoConocimiento, EvaluacionAgente, Evidencia, Feedback,
@@ -163,8 +164,8 @@ def estado_conocimiento(_: Contexto = Depends(contexto_admin), db: Session = Dep
         select(SincronizacionConocimiento).order_by(SincronizacionConocimiento.id.desc()).limit(10)
     ).all()
     origen = (
-        f"{s.sharepoint_sitio.rstrip('/')}/{s.sharepoint_biblioteca}/{s.sharepoint_carpeta}"
-        if s.fuente_conocimiento == "sharepoint"
+        f"https://drive.google.com/drive/folders/{id_carpeta(s.drive_carpeta)}"
+        if s.fuente_conocimiento == "drive"
         else s.carpeta_conocimiento_local
     )
     return {

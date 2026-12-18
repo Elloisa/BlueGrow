@@ -36,7 +36,7 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      # Archivos sintéticos (solo se usan con FUENTE_CONOCIMIENTO=local)
+      # Documentos locales (solo se usan con FUENTE_CONOCIMIENTO=local)
       - ./base_conocimiento_demo:/base_conocimiento:ro
       # El modelo de embeddings se descarga una vez y se conserva aquí
       - modelos:/modelos

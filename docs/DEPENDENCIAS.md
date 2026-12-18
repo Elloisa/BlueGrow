@@ -16,8 +16,8 @@ Declaradas en `backend/requirements.txt` (producción) y `backend/requirements-d
 | sqlalchemy | 2.0.30 | ORM y conexión a PostgreSQL |
 | psycopg[binary] | 3.2 | Driver de PostgreSQL |
 | pgvector | 0.3 | Tipo `Vector` y distancia coseno para el RAG |
-| httpx | 0.27 | Llamadas a ICA y a Microsoft Graph (SharePoint) |
-| PyJWT | 2.8 | Tokens de sesión |
+| httpx | 0.27 | Llamadas a ICA y a la API de Google Drive |
+| PyJWT[crypto] | 2.8 | Tokens de sesión; firma de la cuenta de servicio de Google |
 | tzdata | 2024.1 | Zonas horarias (necesaria en Windows) |
 | pypdf | 5.0 | Extracción de texto de PDF |
 | python-docx | 1.1 | Extracción de texto de Word |
@@ -46,7 +46,7 @@ El reporte y su gráfico se construyen con HTML y CSS, sin librerías de gráfic
 | PostgreSQL 16 + pgvector (imagen `pgvector/pgvector:pg16`) | Datos, vectores del RAG, auditoría y vistas de analítica |
 | nginx 1.27 | Sirve el frontend compilado |
 | ICA de IBM | Runtime obligatorio de los agentes (contrato pendiente de confirmar) |
-| SharePoint / Microsoft Graph | Fuente de la base de conocimiento (solo lectura, permiso `Sites.Selected`) |
+| Google Drive API | Fuente de la base de conocimiento (solo lectura, permiso `drive.readonly`) |
 | Hugging Face | Descarga única del modelo de embeddings (~220 MB) |
 
 ## Herramientas locales

@@ -1,7 +1,7 @@
-"""Sincroniza la base de conocimiento con la fuente (SharePoint o carpeta local).
+"""Sincroniza la base de conocimiento con la fuente (Google Drive o carpeta local).
 
-Solo procesa lo que cambió: compara la versión de cada archivo (eTag de SharePoint o hash
-SHA-256) con la guardada. Los archivos eliminados de la fuente se desactivan y se borran
+Solo procesa lo que cambió: compara la versión de cada archivo (hash o fecha de
+cambio) con la guardada. Los archivos eliminados de la fuente se desactivan y se borran
 sus fragmentos. Cada ejecución queda registrada en sincronizaciones_conocimiento.
 """
 
@@ -69,7 +69,7 @@ def sincronizar(db: Session, iniciado_por: int | None = None, fuente=None) -> Si
             _guardar_error(db, nombre_fuente, archivo, doc, str(exc))
 
     # Archivos que ya no están en la fuente, y documentos de otra fuente (por ejemplo, los
-    # sintéticos locales al pasar a SharePoint): solo una fuente alimenta el RAG a la vez.
+    # de la carpeta local al pasar a Drive): solo una fuente alimenta el RAG a la vez.
     vigentes = {a.id_externo for a in archivos}
     retirados = [d for i, d in existentes.items() if i not in vigentes and d.activo]
     retirados += db.scalars(

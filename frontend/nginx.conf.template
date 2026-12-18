@@ -1,6 +1,7 @@
-# Configuración de nginx para servir la SPA de React en el contenedor (puerto 8080).
+# nginx sirve la SPA de React. La imagen oficial reemplaza ${PORT} al arrancar
+# (8080 por defecto; Railway asigna el suyo).
 server {
-    listen 8080;
+    listen ${PORT};
     root /usr/share/nginx/html;
     index index.html;
 

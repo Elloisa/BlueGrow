@@ -6,6 +6,7 @@ Ningún secreto va escrito en el código.
 
 from functools import lru_cache
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -15,6 +16,20 @@ class Settings(BaseSettings):
 
     # --- Base de datos ---
     database_url: str = "postgresql+psycopg://bluegrow:bluegrow@localhost:5432/bluegrow"
+    datos_demo: bool = False  # usuarios de prueba (matrículas públicas): nunca en un servidor
+    # Primer administrador: se autoriza al arrancar y luego crea su cuenta en la app
+    admin_matricula: str = ""
+    admin_email: str = ""
+    admin_nombre: str = "Administrador"
+
+    @field_validator("database_url")
+    @classmethod
+    def _usar_psycopg3(cls, url: str) -> str:
+        """Railway y otros servicios entregan postgresql:// o postgres://, sin el driver."""
+        for prefijo in ("postgresql://", "postgres://"):
+            if url.startswith(prefijo):
+                return "postgresql+psycopg://" + url[len(prefijo):]
+        return url
 
     # --- Sesiones ---
     secret_key: str = ""  # mínimo 32 caracteres
@@ -38,18 +53,13 @@ class Settings(BaseSettings):
     modo_demo: bool = False
 
     # --- Base de conocimiento ---
-    # "local" lee una carpeta del disco; "sharepoint" lee la carpeta de SharePoint vía Microsoft Graph.
+    # "local" lee una carpeta del disco; "drive" lee la carpeta de Google Drive.
     fuente_conocimiento: str = "local"
     carpeta_conocimiento_local: str = "../base_conocimiento_demo"
 
-    # SharePoint (Microsoft Graph, permiso de aplicación Sites.Selected)
-    sharepoint_tenant_id: str = ""
-    sharepoint_client_id: str = ""
-    sharepoint_client_secret: str = ""
-    # Ruta de PRUEBA: reemplazar por la ruta oficial cuando esté disponible
-    sharepoint_sitio: str = "https://contoso.sharepoint.com/sites/BlueGrow-Demo"
-    sharepoint_biblioteca: str = "Documentos"
-    sharepoint_carpeta: str = "BaseConocimiento/PlanCarrera"
+    # Google Drive (API REST, cuenta de servicio con permiso de solo lectura)
+    drive_carpeta: str = ""  # id o enlace de la carpeta
+    google_credenciales: str = ""  # JSON de la cuenta de servicio, o ruta del archivo
 
     # División en fragmentos (caracteres)
     fragmento_tamano: int = 1000

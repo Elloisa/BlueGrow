@@ -11,7 +11,7 @@ sqlalchemy>=2.0.30
 psycopg[binary]>=3.2
 pgvector>=0.3
 httpx>=0.27
-PyJWT>=2.8
+PyJWT[crypto]>=2.8  # crypto: firma RS256 de la cuenta de servicio de Google
 tzdata>=2024.1
 
 # Ingesta de la base de conocimiento (extracción de texto)

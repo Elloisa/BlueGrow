@@ -2,7 +2,9 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+from .services.competencias import DICCIONARIO
 
 
 class CrearCuentaIn(BaseModel):
@@ -55,6 +57,17 @@ class FeedbackIn(BaseModel):
     texto: str | None = Field(default=None, max_length=4000)
     puntajes: dict[str, int] = Field(min_length=1)
     calificacion: str | None = Field(default=None, pattern="^[A-E]$")
+
+    @field_validator("puntajes")
+    @classmethod
+    def _puntajes_validos(cls, puntajes: dict[str, int]) -> dict[str, int]:
+        """Un valor fuera de rango rompería el estimado (0-100) al guardarlo: se rechaza con 422."""
+        for codigo, valor in puntajes.items():
+            if codigo not in DICCIONARIO:
+                raise ValueError(f"Competencia desconocida: {codigo}")
+            if not 1 <= valor <= 5:
+                raise ValueError(f"El puntaje de {DICCIONARIO[codigo]} debe estar entre 1 y 5 (llegó {valor})")
+        return puntajes
 
 
 class FeedbackOut(BaseModel):
